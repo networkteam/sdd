@@ -2,6 +2,7 @@ package proctest_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -11,7 +12,6 @@ import (
 	"github.com/networkteam/sdd/internal/proctest"
 	sdd "github.com/networkteam/sdd/pkg/application"
 	"github.com/networkteam/sdd/pkg/llm"
-	"github.com/networkteam/sdd/pkg/llm/embed"
 	localadapter "github.com/networkteam/sdd/pkg/local"
 )
 
@@ -136,22 +136,27 @@ func neighbourEntries() []*model.Entry {
 	return entries
 }
 
-// With search by meaning, a re-served assemble lists the titles of the five
-// titled entries nearest the drafted body, the draft's refs left out, and
-// the writing guide gets the same list.
-func TestCapture_AssembleServesTheNearestTitles(t *testing.T) {
-	var embedded []string
-	embedder := embed.EmbedderFunc{Space: "fake/v1/4", Run: func(_ context.Context, req embed.Request) (embed.Result, error) {
-		embedded = append(embedded, req.Texts...)
-		vectors := make([][]float32, len(req.Texts))
-		for i := range vectors {
-			vectors[i] = []float32{1, 0, 0, 0}
-		}
-		return embed.Result{Vectors: vectors}, nil
-	}}
-	world, session := newCaptureWorld(t, "title-nearest",
+const (
+	nearestList   = "- Neighbour title 1\n- Neighbour title 2\n- Neighbour title 3\n- Neighbour title 4\n- Neighbour title 5"
+	repeatingBody = "# Neighbour title 3\n\nA tactical gap: the fixture observes something."
+	unavailable   = "nearest titles unavailable: "
+	providerDown  = "embedding provider down"
+)
+
+func newNearestWorld(t *testing.T, connID string, embedder *proctest.Embedder) (*proctest.World, *proctest.Session) {
+	t.Helper()
+	return newCaptureWorld(t, connID,
 		proctest.WithEntries(neighbourEntries()...),
 		proctest.WithSearch(embedder, rankedIndex{SearchIndexStore: localadapter.NewMemorySearchIndexStore()}))
+}
+
+// The re-serve refusing a title heading that repeats another entry's title
+// lists the titles of the five titled entries nearest the drafted body, the
+// draft's refs left out. A heading repeating none is served no list and costs
+// no search. The writing guide gets the same list.
+func TestCapture_RepeatRefusalServesTheNearestTitles(t *testing.T) {
+	embedder := &proctest.Embedder{}
+	world, session := newNearestWorld(t, "title-nearest", embedder)
 	serve := session.Start(t, "capture", nil)
 	if strings.Contains(serve.Instructions, "**Nearest titles.**") {
 		t.Errorf("no nearest titles should be served before a body is reported:\n%s", serve.Instructions)
@@ -160,19 +165,67 @@ func TestCapture_AssembleServesTheNearestTitles(t *testing.T) {
 	delete(draft, "widenReport")
 	serve = session.Report(t, serve.Instance, draft)
 	proctest.RequireStep(t, serve, "assemble")
-	list := "- Neighbour title 1\n- Neighbour title 2\n- Neighbour title 3\n- Neighbour title 4\n- Neighbour title 5"
-	if !strings.Contains(serve.Instructions, "The title heading must stand apart from each of them") || !strings.Contains(serve.Instructions, list) {
-		t.Errorf("assemble should list the five nearest titles for the title heading to stand apart from:\n%s", serve.Instructions)
-	}
-	if !slices.Contains(embedded, draft["body"].(string)) {
-		t.Errorf("the search should embed the drafted body, got %q", embedded)
+	if strings.Contains(serve.Instructions, "**Nearest titles.**") || len(embedder.Texts()) != 0 {
+		t.Errorf("a title heading repeating none should be served no nearest titles and search none, embedded %q:\n%s", embedder.Texts(), serve.Instructions)
 	}
 
-	serve = session.Report(t, serve.Instance, map[string]any{"widenReport": "searched from three angles, inspected d-tac-ref"})
+	serve = session.Report(t, serve.Instance, map[string]any{"body": repeatingBody, "widenReport": "searched from three angles, inspected d-tac-ref"})
+	proctest.RequireStep(t, serve, "assemble")
+	if !hasDiagnostic(serve, model.ErrRepeatedTitle.Error()) || !hasDiagnostic(serve, nearestIDs[4]) {
+		t.Errorf("the refusal should name the entry whose title the heading repeats, got %v", serve.Diagnostics)
+	}
+	if !strings.Contains(serve.Instructions, "**Nearest titles.**") || !strings.Contains(serve.Instructions, nearestList) {
+		t.Errorf("the refusal should list the five nearest titles for a new heading to stand apart from:\n%s", serve.Instructions)
+	}
+	if !slices.Contains(embedder.Texts(), repeatingBody) {
+		t.Errorf("the search should embed the drafted body, got %q", embedder.Texts())
+	}
+
+	serve = session.Report(t, serve.Instance, map[string]any{"body": captureDraft()["body"]})
 	proctest.RequireStep(t, serve, "playback")
 	guides := world.LLM.Requests(llm.PurposeWritingGuide)
-	if len(guides) != 1 || !strings.Contains(guides[0].UserPrompt, list) {
+	if len(guides) != 1 || !strings.Contains(guides[0].UserPrompt, nearestList) {
 		t.Errorf("the writing guide should get the nearest titles, got %d calls", len(guides))
+	}
+	if strings.Contains(serve.Instructions, unavailable) {
+		t.Errorf("a search that ran should name no error:\n%s", serve.Instructions)
+	}
+}
+
+// A failed search for the nearest titles is named where they would be used:
+// in the repeat refusal's re-serve, whose refusal holds, and to the agent
+// with the writing guide's findings and at playback, the guide having judged
+// the draft without them.
+func TestCapture_FailedNearestTitleSearchIsNamed(t *testing.T) {
+	world, session := newNearestWorld(t, "title-nearest-failed", &proctest.Embedder{Err: errors.New(providerDown)})
+	world.LLM.GuideFindings = []proctest.GuideFinding{{
+		Reasoning: "the body leans on 'something' without naming it", Axis: "stranding", Quote: "something", Repair: "write-in", Severity: "minor",
+	}}
+	serve := session.Start(t, "capture", nil)
+	draft := captureDraft()
+	draft["body"] = repeatingBody
+	serve = session.Report(t, serve.Instance, draft)
+	proctest.RequireStep(t, serve, "assemble")
+	if !hasDiagnostic(serve, model.ErrRepeatedTitle.Error()) {
+		t.Errorf("the repeated title should still be refused, got %v", serve.Diagnostics)
+	}
+	if !strings.Contains(serve.Instructions, unavailable) || !strings.Contains(serve.Instructions, providerDown) || strings.Contains(serve.Instructions, "- Neighbour title") {
+		t.Errorf("the refusal should name the search's error in place of the nearest titles:\n%s", serve.Instructions)
+	}
+
+	serve = session.Report(t, serve.Instance, map[string]any{"body": captureDraft()["body"]})
+	proctest.RequireStep(t, serve, "guideReview")
+	if !strings.Contains(serve.Instructions, unavailable) || !strings.Contains(serve.Instructions, providerDown) {
+		t.Errorf("the guide's findings should be served with the search's error:\n%s", serve.Instructions)
+	}
+	guides := world.LLM.Requests(llm.PurposeWritingGuide)
+	if len(guides) != 1 || strings.Contains(guides[0].UserPrompt, "## Titles of the nearest entries") {
+		t.Errorf("the writing guide should run once without the nearest titles, got %d calls", len(guides))
+	}
+	serve = session.Answer(t, serve.Instance, "guideReview", "proceed", nil, "")
+	proctest.RequireStep(t, serve, "playback")
+	if !strings.Contains(serve.Instructions, unavailable) || !strings.Contains(serve.Instructions, providerDown) {
+		t.Errorf("playback should name the search's error the guide ran without:\n%s", serve.Instructions)
 	}
 }
 

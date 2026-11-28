@@ -15,7 +15,8 @@ type WritingGuideQuery struct {
 	// draft against its neighborhood is the graph-fit guide's scope.
 	ClosureTargets []model.ClosureTarget
 	// NearestTitles are the titles of the entries nearest the draft's body,
-	// which its title must be told apart from; none without search by meaning.
+	// which its title must be told apart from; none without search by meaning
+	// or when the search fails.
 	NearestTitles []string
 }
 

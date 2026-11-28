@@ -264,7 +264,7 @@ func (w *WorkflowSession) registerWorkflowQueries(registry *engine.Registry) err
 	return registry.RegisterQuery(engine.Query{
 		Doc: engine.FuncDoc{
 			Name:  "nearestTitles",
-			Doc:   "The titles of the entries nearest the drafted body by meaning, one `- ` line each, for a title heading to stand apart from. Empty before a body is reported and without search by meaning.",
+			Doc:   "While the body's title heading repeats another entry's title: the titles of the entries nearest the drafted body by meaning, one `- ` line each, for a new heading to stand apart from, or one `nearest titles unavailable: <error>` line when the search fails. Empty otherwise and without search by meaning.",
 			Reads: []string{"body", "refs", "closes", "supersedes"},
 		},
 		ServeSafe: true,
@@ -279,6 +279,10 @@ const nearestTitlesMaxBytes = model.SimilarTitleCount * (model.TitleMaxLength*4 
 
 func (w *WorkflowSession) nearestTitles(ctx *engine.Context, _ map[string]any) (any, error) {
 	draft := w.draftFromStore(ctx.Store)
+	repeat := &model.EntryConstruction{Body: draft.Body}
+	if len(repeat.RepeatedTitleFindings(ctx.Graph)) == 0 {
+		return "", nil
+	}
 	entry := &model.Entry{Content: draft.Body, Closes: draft.Closes, Supersedes: draft.Supersedes}
 	for _, ref := range draft.Refs {
 		entry.Refs = append(entry.Refs, model.Ref{ID: ref.ID, Kind: model.RefKind(ref.Kind)})
@@ -289,13 +293,19 @@ func (w *WorkflowSession) nearestTitles(ctx *engine.Context, _ map[string]any) (
 	}
 	titles, err := view.runtime.similarTitles(w.ctx, view.snapshot, view.runtime.options.Graph, entry)
 	if err != nil {
-		return nil, fmt.Errorf("nearestTitles: %w", err)
+		return nearestTitlesUnavailable(err), nil
 	}
 	lines := make([]string, 0, len(titles))
 	for _, title := range titles {
 		lines = append(lines, "- "+title)
 	}
 	return strings.Join(lines, "\n"), nil
+}
+
+// nearestTitlesUnavailable is the served line naming why the nearest titles
+// are missing; the check they serve runs without them.
+func nearestTitlesUnavailable(err error) string {
+	return "nearest titles unavailable: " + err.Error()
 }
 
 func (w *WorkflowSession) registerWorkflowWrites(registry *engine.Registry) error {
@@ -328,8 +338,8 @@ func (w *WorkflowSession) registerWorkflowWrites(registry *engine.Registry) erro
 	}
 	if err := registry.RegisterCommand(engine.Command{
 		Doc: engine.FuncDoc{
-			Name: "writingGuide", Doc: "Runs the writing guide against the draft in isolation (d-cpt-20r); findings are drafting input, never a gate. Runs once per capture — a recorded run is never repeated implicitly; requestGuideRecheck clears it for an explicit re-run.",
-			Reads: []string{"body", "entryKind", "layer", "refs", "intent", "attachments", "closes", "supersedes"}, Writes: []string{"guideFindings"},
+			Name: "writingGuide", Doc: "Runs the writing guide against the draft in isolation (d-cpt-20r); findings are drafting input, never a gate. Runs once per capture — a recorded run is never repeated implicitly; requestGuideRecheck clears it for an explicit re-run. guideNearestTitlesUnavailable holds the `nearest titles unavailable: <error>` line when the search for the nearest titles failed and the guide ran without them, else empty.",
+			Reads: []string{"body", "entryKind", "layer", "refs", "intent", "attachments", "closes", "supersedes"}, Writes: []string{"guideFindings", "guideNearestTitlesUnavailable"},
 		},
 		Fn: w.runWorkflowWritingGuide,
 	}); err != nil {
@@ -393,15 +403,22 @@ func (w *WorkflowSession) runWorkflowWritingGuide(ctx *engine.Context) error {
 			return fmt.Errorf("writingGuide: %s is not set", field)
 		}
 	}
-	findings, err := w.app.WritingGuideCheck(w.ctx, w.identity, w.instanceProject(ctx.Instance), w.draftFromStore(ctx.Store))
+	result, err := w.app.WritingGuideCheck(w.ctx, w.identity, w.instanceProject(ctx.Instance), w.draftFromStore(ctx.Store))
 	if err != nil {
 		return fmt.Errorf("writingGuide: %w", err)
 	}
-	guideFindings := make([]query.GuideFinding, 0, len(findings))
-	for _, f := range findings {
+	guideFindings := make([]query.GuideFinding, 0, len(result.Findings))
+	for _, f := range result.Findings {
 		guideFindings = append(guideFindings, query.GuideFinding{Reasoning: f.Reasoning, Axis: f.Axis, Quote: f.Quote, Repair: f.Repair, Severity: query.GuideSeverity(f.Severity)})
 	}
 	if err := ctx.Store.WriteEngine("guideFindings", guideFindings); err != nil {
+		return fmt.Errorf("writingGuide: %w", err)
+	}
+	var unavailable string
+	if result.NearestTitlesErr != nil {
+		unavailable = nearestTitlesUnavailable(result.NearestTitlesErr)
+	}
+	if err := ctx.Store.WriteEngine("guideNearestTitlesUnavailable", unavailable); err != nil {
 		return fmt.Errorf("writingGuide: %w", err)
 	}
 	return nil

@@ -76,3 +76,33 @@ func TestCreateEntryRefusesABodyWithoutATitleHeading(t *testing.T) {
 		t.Errorf("no summary call should run for a refused draft, got %d", len(requests.requests))
 	}
 }
+
+// A failed search for the nearest titles runs the writing guide without them
+// and returns the search's error beside its findings.
+func TestWritingGuideCheckRunsWithoutTheNearestTitlesWhenTheSearchFails(t *testing.T) {
+	var guides []pkgllm.Request
+	runner := pkgllm.RunnerFunc(func(_ context.Context, request pkgllm.Request) (pkgllm.Result, error) {
+		if request.Purpose != pkgllm.PurposeWritingGuide {
+			return pkgllm.Result{}, errors.New("only the writing guide should be called")
+		}
+		guides = append(guides, request)
+		return pkgllm.Result{Text: `{"findings":[]}`, Identity: pkgllm.Identity{Provider: "test", Model: "test"}}, nil
+	})
+	f := newWriteFixture(t, writeFixtureOptions{
+		Runner: runner,
+		Embedder: embed.EmbedderFunc{Space: "fake/v1/4", Run: func(context.Context, embed.Request) (embed.Result, error) {
+			return embed.Result{}, errors.New("embedding provider down")
+		}},
+		SearchIndex: localadapter.NewMemorySearchIndexStore(),
+	})
+	result, err := f.app.WritingGuideCheck(t.Context(), f.identity, "example", sdd.EntryDraft{Kind: "gap", Layer: "tactical", Body: "# " + capturedTitle + "\n\nA gap the guide reads."})
+	if err != nil {
+		t.Fatalf("a failed search should not fail the writing guide: %v", err)
+	}
+	if result.NearestTitlesErr == nil || !strings.Contains(result.NearestTitlesErr.Error(), "embedding provider down") {
+		t.Errorf("the search's error should be returned, got %v", result.NearestTitlesErr)
+	}
+	if len(guides) != 1 || strings.Contains(guides[0].UserPrompt, "## Titles of the nearest entries") {
+		t.Errorf("the writing guide should run once without the nearest titles, got %d calls", len(guides))
+	}
+}

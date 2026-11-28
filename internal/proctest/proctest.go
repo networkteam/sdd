@@ -95,6 +95,37 @@ func (s *LLMScript) Run(_ context.Context, request llm.Request) (llm.Result, err
 	}
 }
 
+// Embedder is a fake embedder answering each text with the same unit vector
+// and recording it, or failing with Err.
+type Embedder struct {
+	Err   error
+	mu    sync.Mutex
+	texts []string
+}
+
+func (e *Embedder) Embed(_ context.Context, req embed.Request) (embed.Result, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.Err != nil {
+		return embed.Result{}, e.Err
+	}
+	e.texts = append(e.texts, req.Texts...)
+	vectors := make([][]float32, len(req.Texts))
+	for i := range vectors {
+		vectors[i] = []float32{1, 0, 0, 0}
+	}
+	return embed.Result{Vectors: vectors}, nil
+}
+
+func (e *Embedder) Fingerprint() string { return "fake/v1/4" }
+
+// Texts returns the texts embedded so far, in order.
+func (e *Embedder) Texts() []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return append([]string(nil), e.texts...)
+}
+
 func marshalAnswer(answer map[string]string) (llm.Result, error) {
 	output, err := json.Marshal(answer)
 	return llm.Result{Text: string(output), Identity: scriptIdentity}, err
