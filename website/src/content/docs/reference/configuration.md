@@ -150,7 +150,7 @@ sdd calls the language model three times when it records an entry:
 
 - The writing check reads the draft and points out unclear text.
 - The pre-flight check compares the entry with the graph.
-- The summary step writes the entry's title and its one-line summary.
+- The summary step writes the entry's one-line summary. The title comes from the entry's `# ` heading; the summary step writes a title only when `sdd summarize` fills an older entry without one.
 
 :::caution[The model must support structured output]
 The writing check, the pre-flight check and the summary step ask the model for a fixed response format, a JSON schema the provider must enforce. sdd sends the schema through each provider's structured output feature and never falls back to reading free text, so a provider or model without structured output fails them. Ollama Cloud ignores the schema and does not work.

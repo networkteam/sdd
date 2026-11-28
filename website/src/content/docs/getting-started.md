@@ -151,11 +151,11 @@ These first entries are what every later session starts from. When the agent ope
 
 Tell the agent something you noticed, in plain words, for example that a step in your setup fails and what you expected instead. The agent recognizes an observation and starts a capture:
 
-1. **Draft.** The agent searches the graph for related entries, reads them, and drafts the entry: its kind (a gap, for something that falls short of what was expected), its text, and links to the entries it relates to.
+1. **Draft.** The agent searches the graph for related entries, reads them, and drafts the entry: its kind (a gap, for something that falls short of what was expected), its text opening with a title as a `# ` heading, and links to the entries it relates to. sdd refuses a draft whose title breaks the title rule, for example by running past 8 words or 50 characters.
 2. **Writing check.** A separate model reads the draft as a stranger would and points out what is unclear. The agent revises.
 3. **Playback.** The agent shows you the exact entry. You confirm it, ask for changes, or drop it. Nothing is written before you confirm.
 4. **Pre-flight check.** Another check compares the entry with the graph, for example for contradictions with the entries it links to. A serious finding stops the write: you revise the entry, or override the check. Overriding is your call alone, never the agent's.
-5. **Write.** sdd generates a title and a one-line summary, writes the entry as a markdown file under `.sdd/graph/`, and commits it as `sdd: <type> <layer> <title>`. The commit message names the entry in an `Entry: <id>` line, so `git log --grep` finds the commit by the entry's ID. The agent compares title and summary with the entry and corrects either if it drifted.
+5. **Write.** sdd stores the title heading as the entry's title, generates a one-line summary, writes the entry as a markdown file under `.sdd/graph/`, and commits it as `sdd: <type> <layer> <title>`. The commit message names the entry in an `Entry: <id>` line, so `git log --grep` finds the commit by the entry's ID. The agent compares the summary with the entry and corrects it if it drifted.
 
 If a model call fails, the step stops and the agent tells you. Nothing half-done is written.
 
