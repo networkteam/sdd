@@ -44,8 +44,11 @@ func (a *Application) ListEntries(ctx context.Context, identity RequestIdentity,
 	if err != nil {
 		return ListEntriesResult{}, err
 	}
-	if request.Offset < 0 || request.Limit < 0 {
-		return ListEntriesResult{}, &ApplicationError{Code: ErrorInvalidArgument, Message: "sdd: offset and limit cannot be negative"}
+	if err := checkListLimits(request); err != nil {
+		return ListEntriesResult{}, err
+	}
+	if request.Limit == 0 {
+		request.Limit = DefaultListLimit
 	}
 	filter, err := listFilter(request)
 	if err != nil {
@@ -86,41 +89,36 @@ func (a *Application) ListEntries(ctx context.Context, identity RequestIdentity,
 }
 
 // acquireRevision acquires the branch's current revision, or exactly revision
-// when given. Cancellation and failures already carrying an ApplicationError
-// pass through; any other failure to acquire a named revision returns
-// ErrorRevisionUnavailable.
+// when given. A store's ErrRevisionUnavailable becomes ErrorRevisionUnavailable;
+// every other failure passes through.
 func acquireRevision(ctx context.Context, runtime *ProjectRuntime, branch, revision string) (*readSnapshotSelection, error) {
 	selected, err := acquireSnapshotSelection(ctx, runtime, SnapshotReadQuery{Branch: branch, ExactRevision: revision})
-	if err == nil || revision == "" {
-		return selected, err
+	if err != nil && revision != "" && errors.Is(err, ErrRevisionUnavailable) {
+		return nil, &ApplicationError{Code: ErrorRevisionUnavailable, Message: fmt.Sprintf("sdd: revision %s is unavailable", revision), Revision: revision, Cause: err}
 	}
-	var appErr *ApplicationError
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.As(err, &appErr) {
-		return nil, err
-	}
-	return nil, &ApplicationError{Code: ErrorRevisionUnavailable, Message: fmt.Sprintf("sdd: revision %s is unavailable", revision), Revision: revision, Cause: err}
+	return selected, err
 }
 
 func listFilter(request ListEntriesRequest) (model.EntryListFilter, error) {
 	filter := model.EntryListFilter{IDs: request.IDs, IncludeEmbedded: request.IncludeEmbedded, Participants: request.Participants, CreatedAfter: request.CreatedAfter, CreatedBefore: request.CreatedBefore}
 	for _, value := range request.Types {
-		t := model.EntryType(value)
-		if t != model.TypeSignal && t != model.TypeDecision {
-			return filter, &ApplicationError{Code: ErrorInvalidArgument, Message: fmt.Sprintf("sdd: unknown type %q", value)}
+		t, err := parseEntryType(value)
+		if err != nil {
+			return filter, err
 		}
 		filter.Types = append(filter.Types, t)
 	}
 	for _, value := range request.Layers {
-		l := model.Layer(value)
-		if _, ok := model.LayerAbbrev[l]; !ok {
-			return filter, &ApplicationError{Code: ErrorInvalidArgument, Message: fmt.Sprintf("sdd: unknown layer %q", value)}
+		l, err := parseLayer(value)
+		if err != nil {
+			return filter, err
 		}
 		filter.Layers = append(filter.Layers, l)
 	}
 	for _, value := range request.Kinds {
-		k := model.Kind(value)
-		if !model.IsKnownKind(k) {
-			return filter, &ApplicationError{Code: ErrorInvalidArgument, Message: fmt.Sprintf("sdd: unknown kind %q", value)}
+		k, err := parseKind(value)
+		if err != nil {
+			return filter, err
 		}
 		filter.Kinds = append(filter.Kinds, k)
 	}

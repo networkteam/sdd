@@ -1,0 +1,80 @@
+package application
+
+import "fmt"
+
+// Upper bounds on what one read may ask for, so an external caller cannot
+// make a single request load or serialize an unbounded part of the graph.
+// A request above a bound fails with ErrorInvalidArgument.
+const (
+	MaxShowIDs   = 100
+	MaxShowDepth = 10
+
+	DefaultListLimit = 50
+	MaxListLimit     = 1000
+	MaxListIDs       = 1000
+
+	MaxSearchLimit     = 200
+	MaxSearchCitations = 20
+
+	MaxSearchTerms       = 20
+	MaxSearchTermBytes   = 500
+	MaxSearchPhraseBytes = 2000
+)
+
+func checkShowLimits(request ShowRequest) error {
+	if err := atMost("ids", len(request.IDs), MaxShowIDs); err != nil {
+		return err
+	}
+	if err := atMost("up depth", request.UpDepth, MaxShowDepth); err != nil {
+		return err
+	}
+	return atMost("down depth", request.DownDepth, MaxShowDepth)
+}
+
+func checkListLimits(request ListEntriesRequest) error {
+	if request.Offset < 0 || request.Limit < 0 {
+		return &ApplicationError{Code: ErrorInvalidArgument, Message: "sdd: offset and limit cannot be negative"}
+	}
+	if err := atMost("limit", request.Limit, MaxListLimit); err != nil {
+		return err
+	}
+	if err := atMost("ids", len(request.IDs), MaxListIDs); err != nil {
+		return err
+	}
+	return checkTerms(request.Terms)
+}
+
+func checkSearchLimits(request SearchRequest) error {
+	if request.Limit < 0 || request.MaxCitations < 0 {
+		return &ApplicationError{Code: ErrorInvalidArgument, Message: "sdd: limit and max citations cannot be negative"}
+	}
+	if err := atMost("limit", request.Limit, MaxSearchLimit); err != nil {
+		return err
+	}
+	if err := atMost("max citations", request.MaxCitations, MaxSearchCitations); err != nil {
+		return err
+	}
+	if err := atMost("phrase bytes", len(request.Phrase), MaxSearchPhraseBytes); err != nil {
+		return err
+	}
+	return checkTerms(request.Terms)
+}
+
+func checkTerms(terms []string) error {
+	if err := atMost("terms", len(terms), MaxSearchTerms); err != nil {
+		return err
+	}
+	for _, term := range terms {
+		if err := atMost("term bytes", len(term), MaxSearchTermBytes); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func atMost(field string, value, max int) error {
+	if value > max {
+		return &ApplicationError{Code: ErrorInvalidArgument, Message: fmt.Sprintf("sdd: %s %d exceeds the maximum of %d", field, value, max)}
+	}
+	return nil
+}

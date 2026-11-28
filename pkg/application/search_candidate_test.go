@@ -19,13 +19,15 @@ func (s *countingAttachmentStore) ReadAttachmentPage(ctx context.Context, id, na
 	return s.staticGraphStore.ReadAttachmentPage(ctx, id, name, offset, limit)
 }
 
+// candidateIndex serves hits as a nearest-first index does: at most the
+// asked number, from the top.
 type candidateIndex struct {
 	sdd.SearchIndexStore
 	hits []sdd.ScoredChunkHit
 }
 
-func (s *candidateIndex) Nearest(context.Context, []sdd.IndexNamespace, []float32, int) ([]sdd.ScoredChunkHit, error) {
-	return s.hits, nil
+func (s *candidateIndex) Nearest(_ context.Context, _ []sdd.IndexNamespace, _ []float32, limit int) ([]sdd.ScoredChunkHit, error) {
+	return s.hits[:min(limit, len(s.hits))], nil
 }
 
 func TestNoSyncHashesOnlyReturnedEligibleEntries(t *testing.T) {
@@ -77,6 +79,12 @@ func TestNoSyncHashesOnlyReturnedEligibleEntries(t *testing.T) {
 	stale.EntryHash = "another-branch-version"
 	absent := current
 	absent.EntryID = "20260101-100000-s-tac-absent"
+	// More filtered-out chunks rank first than the first index request asks for.
+	var crowded []sdd.ScoredChunkHit
+	for range 500 {
+		crowded = append(crowded, filtered)
+	}
+	crowded = append(crowded, current)
 	app, err := sdd.NewApplication(sdd.ApplicationOptions{Access: &multiAccessResolver{base: runtime}, Sessions: noSessionStore{}, StagedBlobs: noBlobStore{}})
 	if err != nil {
 		t.Fatal(err)
@@ -90,6 +98,7 @@ func TestNoSyncHashesOnlyReturnedEligibleEntries(t *testing.T) {
 		{"other version only", []sdd.ScoredChunkHit{stale, filtered, absent}, 1, 0},
 		{"no eligible hits", []sdd.ScoredChunkHit{filtered, absent}, 0, 0},
 		{"empty index", nil, 0, 0},
+		{"eligible hit below the first cut", crowded, 1, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			index.hits = tc.hits

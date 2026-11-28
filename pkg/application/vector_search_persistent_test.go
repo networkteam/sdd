@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	sdd "github.com/networkteam/sdd/pkg/application"
+	"github.com/networkteam/sdd/pkg/application/types"
 	pkgllm "github.com/networkteam/sdd/pkg/llm"
 	"github.com/networkteam/sdd/pkg/llm/embed"
 	localadapter "github.com/networkteam/sdd/pkg/local"
@@ -274,7 +275,7 @@ func TestVectorSearchNarrowerFilterNoDeletesNoReembed(t *testing.T) {
 	// A narrower request (decisions only, though the graph holds signals) must
 	// neither re-embed nor delete stored vectors.
 	if _, err := app.Search(t.Context(), sdd.RequestIdentity{Subject: "christopher"}, counterProject,
-		sdd.SearchRequest{SyncMode: sdd.SearchSyncAll, Phrase: "alpha", Type: "d", Limit: 5, MaxCitations: 1}); err != nil {
+		sdd.SearchRequest{SyncMode: sdd.SearchSyncAll, Phrase: "alpha", Type: types.TypeDecision, Limit: 5, MaxCitations: 1}); err != nil {
 		t.Fatalf("filtered Search: %v", err)
 	}
 	if emb.docEmbeds != 0 {

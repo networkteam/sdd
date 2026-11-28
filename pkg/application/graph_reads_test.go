@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	sdd "github.com/networkteam/sdd/pkg/application"
@@ -66,8 +67,11 @@ func revisionStore(t *testing.T) (sdd.GraphStore, *[]sdd.SnapshotReadQuery) {
 		if rev == "cancelled" {
 			return nil, fmt.Errorf("reading history: %w", context.Canceled)
 		}
+		if q.Branch == "typo" {
+			return nil, fmt.Errorf("branch %s not found", q.Branch)
+		}
 		if !ok {
-			return nil, fmt.Errorf("revision %s not in history", rev)
+			return nil, fmt.Errorf("revision %s not in history: %w", rev, sdd.ErrRevisionUnavailable)
 		}
 		return &sdd.AcquiredSnapshot{Snapshot: s, Attachments: staticGraphStore{}, Release: func() error { return nil }}, nil
 	}}, &queries
@@ -306,5 +310,61 @@ func TestSearchStatusFilterSupersededByIncludesSupersededEntries(t *testing.T) {
 	}
 	if len(result.Hits) != 1 || result.Hits[0].Entry.ID != "20260101-100000-d-tac-old" || result.Hits[0].Entry.Status.Kind != types.StatusSupersededBy {
 		t.Errorf("superseded-by hits = %+v", result.Hits)
+	}
+}
+
+func TestReadsRejectRequestsAboveTheirBounds(t *testing.T) {
+	app, _ := revisionApp(t)
+	tooMany := func(n int) []string {
+		out := make([]string, n)
+		for i := range out {
+			out[i] = "alpha"
+		}
+		return out
+	}
+	reads := map[string]func() error{
+		"show ids": func() error {
+			_, err := app.Show(t.Context(), reader, "base", sdd.ShowRequest{IDs: tooMany(sdd.MaxShowIDs + 1)})
+			return err
+		},
+		"show depth": func() error {
+			_, err := app.Show(t.Context(), reader, "base", sdd.ShowRequest{IDs: []string{"x"}, UpDepth: sdd.MaxShowDepth + 1})
+			return err
+		},
+		"list limit": func() error {
+			_, err := app.ListEntries(t.Context(), reader, "base", sdd.ListEntriesRequest{Limit: sdd.MaxListLimit + 1})
+			return err
+		},
+		"list ids": func() error {
+			_, err := app.ListEntries(t.Context(), reader, "base", sdd.ListEntriesRequest{IDs: tooMany(sdd.MaxListIDs + 1)})
+			return err
+		},
+		"search limit": func() error {
+			_, err := app.Search(t.Context(), reader, "base", sdd.SearchRequest{SyncMode: sdd.SearchSyncNone, Terms: []string{"alpha"}, Limit: sdd.MaxSearchLimit + 1})
+			return err
+		},
+		"search terms": func() error {
+			_, err := app.Search(t.Context(), reader, "base", sdd.SearchRequest{SyncMode: sdd.SearchSyncNone, Terms: tooMany(sdd.MaxSearchTerms + 1)})
+			return err
+		},
+		"search term bytes": func() error {
+			_, err := app.Search(t.Context(), reader, "base", sdd.SearchRequest{SyncMode: sdd.SearchSyncNone, Terms: []string{strings.Repeat("a", sdd.MaxSearchTermBytes+1)}})
+			return err
+		},
+	}
+	for name, read := range reads {
+		var appErr *sdd.ApplicationError
+		if err := read(); !errors.As(err, &appErr) || appErr.Code != sdd.ErrorInvalidArgument {
+			t.Errorf("%s = %v", name, err)
+		}
+	}
+}
+
+func TestExactRevisionReadsKeepOtherAcquisitionFailures(t *testing.T) {
+	app, _ := revisionApp(t)
+	_, err := app.ListEntries(t.Context(), reader, "base", sdd.ListEntriesRequest{Branch: "typo", Revision: "r1"})
+	var appErr *sdd.ApplicationError
+	if err == nil || (errors.As(err, &appErr) && appErr.Code == sdd.ErrorRevisionUnavailable) {
+		t.Errorf("unknown branch = %v, want its own failure", err)
 	}
 }

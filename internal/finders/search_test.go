@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -498,3 +499,27 @@ var _ embed.Embedder = (*fakeEmbedder)(nil)
 // Used in SearchFinder_TextModeMultiTermAND; reflect imported so future
 // breadcrumb assertions compile out of the box.
 var _ = reflect.DeepEqual
+
+// More chunks of filtered-out entries rank first than the first index request
+// asks for; the search must still find the matching entry below them.
+func TestSearchFinder_VectorModeFindsFilteredEntryBelowTheFirstCut(t *testing.T) {
+	t.Parallel()
+	var entries []*model.Entry
+	for i := range 400 {
+		e := entry(fmt.Sprintf("20260101-10%02d%02d-s-tac-a%02d", i/60, i%60, i%100), withContent("apple notes"), withKind(model.KindFact))
+		e.Summary = "apple summary"
+		entries = append(entries, e)
+	}
+	gap := entry("20260102-100000-s-tac-gap", withContent("unrelated notes"), withKind(model.KindGap))
+	gap.Summary = "unrelated summary"
+	g := model.NewGraph(append(entries, gap))
+	f := NewSearchFinder(SearchFinderOptions{Graph: g, GraphDir: t.TempDir(), Embedder: &fakeEmbedder{}, IndexStore: loadSearchIndex(t, g)})
+
+	res, err := f.Search(context.Background(), query.SearchQuery{Phrase: "apple", Limit: 1, Filter: model.GraphFilter{Kind: model.KindGap}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Entries) != 1 || res.Entries[0].Entry.ID != gap.ID {
+		t.Fatalf("entries = %+v", res.Entries)
+	}
+}

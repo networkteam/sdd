@@ -272,3 +272,18 @@ func TestShortID(t *testing.T) {
 		}
 	}
 }
+
+func TestStructuredEntryNamesAttachmentsBelowTheEntryDirectory(t *testing.T) {
+	const id = "20260101-100000-s-tac-att"
+	dir, err := model.AttachDirRelPath(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := readEntry(t, id, model.KindGap, func(e *model.Entry) {
+		e.Attachments = []string{dir + "/plan.md", "diagrams/plan.png"}
+	})
+	got := model.NewGraph([]*model.Entry{e}).StructuredEntry(e, "", false).Attachments
+	if want := []string{"plan.md", "diagrams/plan.png"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("attachments = %v, want %v", got, want)
+	}
+}

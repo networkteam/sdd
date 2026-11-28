@@ -276,6 +276,9 @@ func (a *Application) Show(ctx context.Context, identity RequestIdentity, projec
 	if len(request.IDs) == 0 {
 		return ShowResult{}, fmt.Errorf("sdd: at least one entry ID is required")
 	}
+	if err := checkShowLimits(request); err != nil {
+		return ShowResult{}, err
+	}
 	selected, err := acquireRevision(ctx, runtime, request.Branch, request.Revision)
 	if err != nil {
 		return ShowResult{}, withSessionBindingTargetError(request.Branch, request.BranchFromSession, err)
@@ -326,6 +329,9 @@ func showFromSnapshot(runtime *ProjectRuntime, snapshot *Snapshot, request ShowR
 func (a *Application) Search(ctx context.Context, identity RequestIdentity, project ProjectID, request SearchRequest) (result SearchResult, err error) {
 	if !request.SyncMode.Valid() {
 		return SearchResult{}, &ApplicationError{Code: ErrorInvalidArgument, Message: "sdd: search synchronization mode is required: none, local, or all"}
+	}
+	if err := checkSearchLimits(request); err != nil {
+		return SearchResult{}, err
 	}
 	_, runtime, err := a.resolve(ctx, identity, project, AccessRead)
 	if err != nil {
@@ -383,14 +389,10 @@ func (a *Application) Search(ctx context.Context, identity RequestIdentity, proj
 			break
 		}
 	}
-	graphs := make(map[RepoID]*model.Graph, len(target.state.members))
-	for _, member := range target.state.members {
-		graphs[member.repoID] = member.selected.snapshot.graph
-	}
 	for _, entry := range searchResult.Entries {
 		if entry.Entry != nil {
 			search.EntryIDs = append(search.EntryIDs, entry.DisplayID())
-			search.Hits = append(search.Hits, entry.Structured(graphs[entry.RepoID]))
+			search.Hits = append(search.Hits, entry.Structured())
 		}
 	}
 	return search, nil
@@ -732,42 +734,54 @@ func dependencyUnavailable() error {
 	return &ApplicationError{Code: ErrorProjectUnavailable, Message: "dependency unavailable"}
 }
 
-// publicGraphFilter normalizes the request's type/layer/kind into a
-// GraphFilter. The MCP tool schema documents these as abbreviations ("s"/"d",
-// "tac", …) and agents pass them, so an unnormalized cast — matching the
-// canonical full names only — makes every filtered search silently return
-// nothing. Each field is normalized (abbrev → canonical) and validated;
-// an unrecognized value fails loud rather than building a filter that matches
-// no entry.
+// publicGraphFilter maps the request's filters to a GraphFilter, failing on
+// unknown values.
 func publicGraphFilter(request SearchRequest) (model.GraphFilter, error) {
 	filter := model.GraphFilter{}
+	var err error
 	if request.Type != "" {
-		t, ok := model.ParseTypeFilter(request.Type)
-		if !ok {
-			return model.GraphFilter{}, &ApplicationError{Code: ErrorInvalidArgument, Message: fmt.Sprintf("sdd: unknown type %q (want s, d, signal, or decision)", request.Type)}
+		if filter.Type, err = parseEntryType(request.Type); err != nil {
+			return model.GraphFilter{}, err
 		}
-		filter.Type = t
 	}
 	if request.Layer != "" {
-		l, ok := model.ParseLayerFilter(request.Layer)
-		if !ok {
-			return model.GraphFilter{}, &ApplicationError{Code: ErrorInvalidArgument, Message: fmt.Sprintf("sdd: unknown layer %q (want stg, cpt, tac, ops, prc, or the full name)", request.Layer)}
+		if filter.Layer, err = parseLayer(request.Layer); err != nil {
+			return model.GraphFilter{}, err
 		}
-		filter.Layer = l
 	}
 	if request.Kind != "" {
-		k := model.Kind(request.Kind)
-		if !model.IsKnownKind(k) {
-			return model.GraphFilter{}, &ApplicationError{Code: ErrorInvalidArgument, Message: fmt.Sprintf("sdd: unknown kind %q", request.Kind)}
+		if filter.Kind, err = parseKind(request.Kind); err != nil {
+			return model.GraphFilter{}, err
 		}
-		filter.Kind = k
 	}
-	statuses, err := parseStatusFilter(request.Statuses)
-	if err != nil {
+	if filter.Statuses, err = parseStatusFilter(request.Statuses); err != nil {
 		return model.GraphFilter{}, err
 	}
-	filter.Statuses = statuses
 	return filter, nil
+}
+
+func parseEntryType(value types.EntryType) (model.EntryType, error) {
+	t := model.EntryType(value)
+	if t != model.TypeSignal && t != model.TypeDecision {
+		return "", &ApplicationError{Code: ErrorInvalidArgument, Message: fmt.Sprintf("sdd: unknown type %q", value)}
+	}
+	return t, nil
+}
+
+func parseLayer(value types.Layer) (model.Layer, error) {
+	l := model.Layer(value)
+	if _, ok := model.LayerAbbrev[l]; !ok {
+		return "", &ApplicationError{Code: ErrorInvalidArgument, Message: fmt.Sprintf("sdd: unknown layer %q", value)}
+	}
+	return l, nil
+}
+
+func parseKind(value types.Kind) (model.Kind, error) {
+	k := model.Kind(value)
+	if !model.IsKnownKind(k) {
+		return "", &ApplicationError{Code: ErrorInvalidArgument, Message: fmt.Sprintf("sdd: unknown kind %q", value)}
+	}
+	return k, nil
 }
 
 func parseStatusFilter(labels []types.StatusKind) ([]model.StatusKind, error) {

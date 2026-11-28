@@ -1,7 +1,7 @@
 package model
 
 import (
-	"path"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 
@@ -118,15 +118,17 @@ func (g *Graph) StructuredEntry(e *Entry, repo RepoID, summaryOnly bool) types.G
 	for _, r := range e.Refs {
 		out.Refs = append(out.Refs, types.EntryRef{ID: r.ID, Kind: types.RefKind(r.Kind), Desc: r.Desc})
 	}
+	// Stores list attachments by graph path or by path below the entry's
+	// attachment directory; both read as the name read_attachment takes.
+	dir, _ := AttachDirRelPath(e.ID)
 	for _, a := range e.Attachments {
-		out.Attachments = append(out.Attachments, path.Base(a))
+		out.Attachments = append(out.Attachments, strings.TrimPrefix(a, dir+"/"))
 	}
 	return out
 }
 
-// StructuredTreeItems maps show tree items built on g to their exported form,
-// each resolved entry derived in its owning graph.
-func (g *Graph) StructuredTreeItems(items []ShowTreeItem) []types.ShowTreeItem {
+// StructuredTreeItems maps show tree items to their exported form.
+func StructuredTreeItems(items []ShowTreeItem) []types.ShowTreeItem {
 	out := make([]types.ShowTreeItem, 0, len(items))
 	for _, item := range items {
 		mapped := types.ShowTreeItem{
@@ -142,11 +144,7 @@ func (g *Graph) StructuredTreeItems(items []ShowTreeItem) []types.ShowTreeItem {
 			TruncatedReason: item.TruncatedReason,
 		}
 		if item.Entry != nil {
-			owner := g
-			if _, o, ok := g.ResolveAcross(item.NodeID()); ok {
-				owner = o
-			}
-			entry := owner.StructuredEntry(item.Entry, "", item.SummaryOnly)
+			entry := item.Owner.StructuredEntry(item.Entry, "", item.SummaryOnly)
 			mapped.Entry = &entry
 		}
 		out = append(out, mapped)

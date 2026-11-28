@@ -568,7 +568,7 @@ func searchCmd() *cli.Command {
 				return err
 			}
 
-			presenters.RenderSearch(cmd.Writer, res.Structured(g))
+			presenters.RenderSearch(cmd.Writer, res.Structured())
 			return nil
 		},
 	}

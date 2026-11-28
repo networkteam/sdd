@@ -120,7 +120,9 @@ type SearchResult struct {
 // each one so the agent reading the result sees the breadth of why the
 // entry matched, not just its single strongest chunk.
 type SearchEntry struct {
-	Entry     *model.Entry
+	Entry *model.Entry
+	// Owner is the graph Entry belongs to.
+	Owner     *model.Graph
 	Score     float32
 	Citations []Citation
 	// RepoID names the connected repo a cross-graph hit came from; empty
@@ -167,10 +169,9 @@ type Citation struct {
 	Score                float32
 }
 
-// Structured maps the hit to its exported form, derived in owner, the graph
-// the entry belongs to.
-func (e SearchEntry) Structured(owner *model.Graph) types.SearchHit {
-	hit := types.SearchHit{Entry: owner.StructuredEntry(e.Entry, e.RepoID, false), Score: e.Score}
+// Structured maps the hit to its exported form.
+func (e SearchEntry) Structured() types.SearchHit {
+	hit := types.SearchHit{Entry: e.Owner.StructuredEntry(e.Entry, e.RepoID, false), Score: e.Score}
 	for _, c := range e.Citations {
 		hit.Citations = append(hit.Citations, types.SearchCitation{
 			Breadcrumb: c.Breadcrumb, Snippet: c.Snippet, SourceAttachmentPath: c.SourceAttachmentPath,
@@ -180,18 +181,11 @@ func (e SearchEntry) Structured(owner *model.Graph) types.SearchHit {
 	return hit
 }
 
-// Structured maps the ranked entries to hits, each cross-graph hit derived
-// in g's member graph for its repo (g itself if that member is missing).
-func (r *SearchResult) Structured(g *model.Graph) []types.SearchHit {
+// Structured maps the ranked entries to hits.
+func (r *SearchResult) Structured() []types.SearchHit {
 	hits := make([]types.SearchHit, len(r.Entries))
 	for i, e := range r.Entries {
-		owner := g
-		if e.RepoID != "" {
-			if member, _ := g.MemberGraph(e.RepoID); member != nil {
-				owner = member
-			}
-		}
-		hits[i] = e.Structured(owner)
+		hits[i] = e.Structured()
 	}
 	return hits
 }

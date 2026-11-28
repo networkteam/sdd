@@ -97,9 +97,9 @@ type SearchRequest struct {
 	Phrase            string
 	Branch            string
 	BranchFromSession bool
-	Type              string
-	Layer             string
-	Kind              string
+	Type              types.EntryType
+	Layer             types.Layer
+	Kind              types.Kind
 	IncludeSuperseded bool
 	// Statuses keeps only entries with one of these derived statuses before
 	// ranking and limit. Naming superseded-by includes superseded entries.
@@ -141,10 +141,9 @@ type ChangesResult struct {
 }
 
 // ListEntriesRequest pages a filtered, time-ordered entry listing. Values
-// within one filter field are alternatives; fields combine with AND. Types,
-// Layers and Kinds accept the search filter forms, Statuses the structured
-// labels, Terms the text search regex semantics over summary and body
-// (attachments, which text search also reads, are not matched). Revision selects an exact
+// within one filter field are alternatives; fields combine with AND. Terms
+// have the text search regex semantics over summary and body (attachments,
+// which text search also reads, are not matched). Revision selects an exact
 // local revision; Branch the branch's current one.
 type ListEntriesRequest struct {
 	// IDs, when non-nil, keeps only these entries, by full display ID
@@ -166,7 +165,7 @@ type ListEntriesRequest struct {
 	IncludeEmbedded bool
 	NewestFirst     bool
 	Offset          int
-	// Limit zero returns every entry from Offset.
+	// Limit zero takes DefaultListLimit; see read_limits.go for the bounds.
 	Limit    int
 	Repos    []RepoID
 	AllRepos bool

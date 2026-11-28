@@ -13,12 +13,14 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/networkteam/sdd/internal/basefacts"
+	"github.com/networkteam/sdd/internal/model"
 	"github.com/networkteam/sdd/internal/presenters"
 	"github.com/networkteam/sdd/internal/query"
 	"github.com/networkteam/sdd/internal/serveview"
 	"github.com/networkteam/sdd/internal/textpatch"
 	"github.com/networkteam/sdd/internal/truncate"
 	sdd "github.com/networkteam/sdd/pkg/application"
+	"github.com/networkteam/sdd/pkg/application/types"
 )
 
 // defaultSearchHits caps search responses when the caller sets no limit —
@@ -857,6 +859,29 @@ func (s *toolSet) logRootRead(ctx context.Context, req *mcp.CallToolRequest, ss 
 	return ss.root.LogRead(ctx, s.requestIdentity(req), tool, full, summary)
 }
 
+// searchFilterNames resolves the type and layer filters agents pass, which
+// may be ID abbreviations ("d", "tac"), to the full names the application
+// takes.
+func searchFilterNames(typ, layer string) (types.EntryType, types.Layer, error) {
+	var outType types.EntryType
+	if typ != "" {
+		t, ok := model.ParseTypeFilter(typ)
+		if !ok {
+			return "", "", toolError("unknown type %q (want s, d, signal, or decision)", typ)
+		}
+		outType = types.EntryType(t)
+	}
+	var outLayer types.Layer
+	if layer != "" {
+		l, ok := model.ParseLayerFilter(layer)
+		if !ok {
+			return "", "", toolError("unknown layer %q (want stg, cpt, tac, ops, prc, or the full name)", layer)
+		}
+		outLayer = types.Layer(l)
+	}
+	return outType, outLayer, nil
+}
+
 func (s *toolSet) search(ctx context.Context, req *mcp.CallToolRequest, args SearchArgs) (*mcp.CallToolResult, SearchResult, error) {
 	if len(args.Terms) == 0 && args.Query == "" {
 		return nil, SearchResult{}, toolError("pass terms (text mode), query (vector mode), or both (hybrid)")
@@ -876,13 +901,17 @@ func (s *toolSet) search(ctx context.Context, req *mcp.CallToolRequest, args Sea
 	if args.MaxCitations != nil {
 		maxCitations = *args.MaxCitations
 	}
+	typ, layer, err := searchFilterNames(args.Type, args.Layer)
+	if err != nil {
+		return nil, SearchResult{}, err
+	}
 	project, branch, branchFromSession, err := s.readScope(ctx, req, ss, args.Project)
 	if err != nil {
 		return nil, SearchResult{}, err
 	}
 	result, err := s.app.Search(ctx, s.requestIdentity(req), project, sdd.SearchRequest{
 		SyncMode: s.searchSyncMode, IncludesRevision: args.IncludesRevision,
-		Terms: args.Terms, Phrase: args.Query, Type: args.Type, Layer: args.Layer, Kind: args.Kind,
+		Terms: args.Terms, Phrase: args.Query, Type: typ, Layer: layer, Kind: types.Kind(args.Kind),
 		IncludeSuperseded: args.IncludeSuperseded, Limit: limit, MaxCitations: maxCitations,
 		Branch: branch, BranchFromSession: branchFromSession, Repos: args.Repos, AllRepos: args.AllRepos,
 	})

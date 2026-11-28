@@ -309,6 +309,11 @@ type GraphFilter struct {
 	Statuses []StatusKind
 }
 
+// IsZero reports whether f keeps every entry.
+func (f GraphFilter) IsZero() bool {
+	return f.Type == "" && f.Layer == "" && f.Kind == "" && !f.OpenOnly && len(f.Statuses) == 0
+}
+
 // Filter returns entries matching the given filter criteria. Zero-value
 // fields match all. Kind matches across both signal and decision kinds —
 // the two sets are disjoint, so `Kind: KindGap` selects signals and

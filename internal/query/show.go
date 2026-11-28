@@ -36,6 +36,8 @@ const (
 // touching the graph. Multiple groups are joined with separators.
 type ShowGroup struct {
 	Primary *model.Entry
+	// PrimaryOwner is the graph Primary belongs to.
+	PrimaryOwner *model.Graph
 	// PrimaryID is the display identity — repo-prefixed
 	// (<repo-id>:<entry-id>) when the primary lives in a connected repo's
 	// graph, bare otherwise.
@@ -60,22 +62,17 @@ type ShowResult struct {
 	Missing []string
 }
 
-// Structured maps the result to its exported form, each entry derived in its
-// owning graph.
+// Structured maps the result to its exported form.
 func (r *ShowResult) Structured() []types.ShownEntry {
 	out := make([]types.ShownEntry, 0, len(r.Groups))
 	for _, group := range r.Groups {
 		if group.Primary == nil {
 			continue
 		}
-		owner := r.Graph
-		if _, o, ok := r.Graph.ResolveAcross(group.PrimaryID); ok {
-			owner = o
-		}
 		out = append(out, types.ShownEntry{
-			Entry:               owner.StructuredEntry(group.Primary, "", false),
-			Upstream:            r.Graph.StructuredTreeItems(group.Upstream),
-			Downstream:          r.Graph.StructuredTreeItems(group.Downstream),
+			Entry:               group.PrimaryOwner.StructuredEntry(group.Primary, "", false),
+			Upstream:            model.StructuredTreeItems(group.Upstream),
+			Downstream:          model.StructuredTreeItems(group.Downstream),
 			UpstreamTruncated:   model.StructuredTruncatedRefs(group.UpstreamTruncated),
 			DownstreamTruncated: model.StructuredTruncatedRefs(group.DownstreamTruncated),
 			UpstreamTotal:       model.DirectRefCount(group.Upstream, group.UpstreamTruncated),
