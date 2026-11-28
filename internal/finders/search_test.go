@@ -504,22 +504,45 @@ var _ = reflect.DeepEqual
 // asks for; the search must still find the matching entry below them.
 func TestSearchFinder_VectorModeFindsFilteredEntryBelowTheFirstCut(t *testing.T) {
 	t.Parallel()
-	var entries []*model.Entry
-	for i := range 400 {
-		e := entry(fmt.Sprintf("20260101-10%02d%02d-s-tac-a%02d", i/60, i%60, i%100), withContent("apple notes"), withKind(model.KindFact))
-		e.Summary = "apple summary"
-		entries = append(entries, e)
+	target := entry("20260102-100000-s-tac-tgt", withContent("unrelated notes"), withKind(model.KindGap))
+	target.Summary = "unrelated summary"
+	crowd := func(kind model.Kind) []*model.Entry {
+		var out []*model.Entry
+		for i := range 400 {
+			e := entry(fmt.Sprintf("20260101-10%02d%02d-s-tac-a%02d", i/60, i%60, i%100), withContent("apple notes"), withKind(kind))
+			e.Summary = "apple summary"
+			out = append(out, e)
+		}
+		return out
 	}
-	gap := entry("20260102-100000-s-tac-gap", withContent("unrelated notes"), withKind(model.KindGap))
-	gap.Summary = "unrelated summary"
-	g := model.NewGraph(append(entries, gap))
-	f := NewSearchFinder(SearchFinderOptions{Graph: g, GraphDir: t.TempDir(), Embedder: &fakeEmbedder{}, IndexStore: loadSearchIndex(t, g)})
 
-	res, err := f.Search(context.Background(), query.SearchQuery{Phrase: "apple", Limit: 1, Filter: model.GraphFilter{Kind: model.KindGap}})
-	if err != nil {
-		t.Fatal(err)
+	byKind := crowd(model.KindFact)
+	closedCrowd := crowd(model.KindGap)
+	var closedIDs []string
+	for _, e := range closedCrowd {
+		closedIDs = append(closedIDs, e.ID)
 	}
-	if len(res.Entries) != 1 || res.Entries[0].Entry.ID != gap.ID {
-		t.Fatalf("entries = %+v", res.Entries)
+	done := entry("20260103-100000-s-tac-don", withContent("closing notes"), withKind(model.KindDone), withCloses(closedIDs...))
+	done.Summary = "closing summary"
+
+	tests := map[string]struct {
+		entries []*model.Entry
+		filter  model.GraphFilter
+	}{
+		"kind filter":   {entries: append(byKind, target), filter: model.GraphFilter{Kind: model.KindGap}},
+		"status filter": {entries: append(closedCrowd, target, done), filter: model.GraphFilter{Statuses: []model.StatusKind{model.StatusOpen}}},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			g := model.NewGraph(tc.entries)
+			f := NewSearchFinder(SearchFinderOptions{Graph: g, GraphDir: t.TempDir(), Embedder: &fakeEmbedder{}, IndexStore: loadSearchIndex(t, g)})
+			res, err := f.Search(context.Background(), query.SearchQuery{Phrase: "apple", Limit: 1, Filter: tc.filter})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(res.Entries) != 1 || res.Entries[0].Entry.ID != target.ID {
+				t.Fatalf("entries = %+v", res.Entries)
+			}
+		})
 	}
 }

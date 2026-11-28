@@ -2,9 +2,11 @@ package application_test
 
 import (
 	"context"
+	"maps"
 	"testing"
 
 	sdd "github.com/networkteam/sdd/pkg/application"
+	"github.com/networkteam/sdd/pkg/application/types"
 	pkgllm "github.com/networkteam/sdd/pkg/llm"
 	localadapter "github.com/networkteam/sdd/pkg/local"
 )
@@ -123,5 +125,70 @@ func TestNoSyncHashesOnlyReturnedEligibleEntries(t *testing.T) {
 				t.Fatal("no-sync embedded documents")
 			}
 		})
+	}
+}
+
+// More chunks of closed entries rank first than the first index request asks
+// for; a status filter must still find the open entry below them.
+func TestVectorSearchStatusFilterFindsEntryBelowTheFirstCut(t *testing.T) {
+	const closed, open = "20260101-100000-s-tac-cls", "20260101-100001-s-tac-opn"
+	doc := func(path, kind string, extra map[string]any) sdd.EntryDocument {
+		frontmatter := map[string]any{"type": "signal", "kind": kind, "layer": "tactical", "summary": "Alpha " + kind}
+		maps.Copy(frontmatter, extra)
+		return sdd.EntryDocument{LogicalPath: path, Frontmatter: frontmatter, Body: "Alpha body."}
+	}
+	snapshot, err := sdd.BuildSnapshot(t.Context(), sdd.SnapshotData{Project: "base", Revision: "r1", Entries: []sdd.EntryDocument{
+		doc("2026/01/01-100000-s-tac-cls.md", "gap", nil),
+		doc("2026/01/01-100001-s-tac-opn.md", "gap", nil),
+		doc("2026/01/01-100002-s-tac-don.md", "done", map[string]any{"closes": []any{closed}}),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	memory := localadapter.NewMemorySearchIndexStore()
+	index := &candidateIndex{SearchIndexStore: memory}
+	embeddings := &countingEmbeddings{}
+	runtime, err := sdd.NewProjectRuntime(sdd.ProjectRuntimeOptions{
+		Project: sdd.ProjectRef{ID: "base"}, Graph: staticGraphStore{snapshot: snapshot}, Embedder: embeddings, SearchIndex: index, ExcludeEmbeddedFromIndex: true,
+		LLM: pkgllm.RunnerFunc(func(context.Context, pkgllm.Request) (pkgllm.Result, error) { return pkgllm.Result{}, nil }),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runtime.ReconcileSearchIndex(t.Context(), sdd.ReconcileSearchIndexCmd{}); err != nil {
+		t.Fatal(err)
+	}
+	namespace := sdd.IndexNamespace{Project: "base", Fingerprint: embeddings.Fingerprint(), Metric: "cosine"}
+	hits, err := memory.Nearest(t.Context(), []sdd.IndexNamespace{namespace}, keywordVec("alpha"), 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var closedHit, openHit sdd.ScoredChunkHit
+	for _, hit := range hits {
+		switch hit.EntryID {
+		case closed:
+			closedHit = hit
+		case open:
+			openHit = hit
+		}
+	}
+	if closedHit.EntryID == "" || openHit.EntryID == "" {
+		t.Fatal("fixture lacks hits for both entries")
+	}
+	for range 500 {
+		index.hits = append(index.hits, closedHit)
+	}
+	index.hits = append(index.hits, openHit)
+
+	app, err := sdd.NewApplication(sdd.ApplicationOptions{Access: &multiAccessResolver{base: runtime}, Sessions: noSessionStore{}, StagedBlobs: noBlobStore{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := app.Search(t.Context(), sdd.RequestIdentity{Subject: "reader"}, "base", sdd.SearchRequest{SyncMode: sdd.SearchSyncNone, Phrase: "alpha", Statuses: []types.StatusKind{types.StatusOpen}, Limit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.EntryIDs) != 1 || result.EntryIDs[0] != open {
+		t.Fatalf("results = %v", result.EntryIDs)
 	}
 }
