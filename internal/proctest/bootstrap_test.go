@@ -306,7 +306,7 @@ func TestBootstrap_DependencyOrderedRefsAcrossCaptures(t *testing.T) {
 
 	session.Answer(t, bs, "materialize", "captureEntry", map[string]any{"producedIds": "grounding: searched the empty graph"}, "")
 	actorID := driveBootstrapCapture(t, session, bs, map[string]any{
-		"body": "Ada, a contributor from outside the project.", "entryKind": "actor", "layer": "process",
+		"body": "# Proctest fixture entry\n\nAda, a contributor from outside the project.", "entryKind": "actor", "layer": "process",
 		"canonical": "Ada", "confidence": "high",
 	})
 
@@ -315,7 +315,7 @@ func TestBootstrap_DependencyOrderedRefsAcrossCaptures(t *testing.T) {
 	// log covers refsInspected.
 	session.Answer(t, bs, "materialize", "captureEntry", map[string]any{"producedIds": "captured " + actorID}, "")
 	gapID := driveBootstrapCapture(t, session, bs, map[string]any{
-		"body": "A gap about Ada's onboarding, referencing " + actorID + ".", "entryKind": "gap", "layer": "tactical",
+		"body": "# Proctest fixture entry\n\nA gap about Ada's onboarding, referencing " + actorID + ".", "entryKind": "gap", "layer": "tactical",
 		"refs":       []any{map[string]any{"id": actorID, "kind": "related"}},
 		"topics":     []any{"team/people"},
 		"confidence": "medium",
@@ -352,7 +352,7 @@ func TestBootstrap_RepeatedFreshRunReflectsPopulatedGraph(t *testing.T) {
 	session.Answer(t, bs1, "propose", "accept", nil, "yes")
 	session.Answer(t, bs1, "materialize", "captureEntry", map[string]any{"producedIds": "grounding"}, "")
 	adaID := driveBootstrapCapture(t, session, bs1, map[string]any{
-		"body": "Ada, a contributor.", "entryKind": "actor", "layer": "process", "canonical": "Ada", "confidence": "high",
+		"body": "# Proctest fixture entry\n\nAda, a contributor.", "entryKind": "actor", "layer": "process", "canonical": "Ada", "confidence": "high",
 	})
 	session.Answer(t, bs1, "materialize", "clusterDone", map[string]any{"producedIds": adaID}, "")
 	session.Answer(t, bs1, "foundTopics", "founded", map[string]any{"topicLandscape": "team/people"}, "")

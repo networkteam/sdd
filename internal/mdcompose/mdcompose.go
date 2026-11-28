@@ -41,21 +41,42 @@ func DemoteTo(fragment string, level int) string {
 // structure instead of nesting a title under a title. Otherwise title is empty
 // and rest is fragment unchanged.
 func SplitLeadingHeading(fragment string) (title, rest string) {
+	h, rest, ok := splitLeading(fragment)
+	if !ok {
+		return "", fragment
+	}
+	return h.text, rest
+}
+
+// SplitTitle splits a leading level-1 heading off fragment, as
+// SplitLeadingHeading does any heading; ok reports whether fragment opens with
+// one, its text possibly empty. Otherwise rest is fragment unchanged.
+func SplitTitle(fragment string) (title, rest string, ok bool) {
+	h, rest, ok := splitLeading(fragment)
+	if !ok || h.level != 1 {
+		return "", fragment, false
+	}
+	return h.text, rest, true
+}
+
+// splitLeading parses fragment's first non-blank line as a heading, returning
+// it and the lines after it with leading blank lines dropped.
+func splitLeading(fragment string) (heading, string, bool) {
 	lines := strings.Split(fragment, "\n")
 	for i, line := range lines {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
 		if _, ok := parseFence(line); ok {
-			return "", fragment
+			return heading{}, "", false
 		}
 		h, ok := parseHeading(line)
 		if !ok {
-			return "", fragment
+			return heading{}, "", false
 		}
-		return h.text, strings.TrimLeft(strings.Join(lines[i+1:], "\n"), "\n")
+		return h, strings.TrimLeft(strings.Join(lines[i+1:], "\n"), "\n"), true
 	}
-	return "", fragment
+	return heading{}, "", false
 }
 
 // TopHeadingLevel reports the shallowest heading level in fragment, or 0 when it

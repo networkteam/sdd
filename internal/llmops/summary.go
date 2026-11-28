@@ -20,24 +20,22 @@ var summaryTemplates embed.FS
 // a title and a summary and is not to be regenerated.
 var ErrDescribed = errors.New("entry already holds a title and a summary")
 
-// DescriptionResult holds a generated title and, from the paired call, a
-// generated summary. A title-only answer leaves Summary empty: the stored
-// summary stays as it is, since it may have been corrected by hand.
+// DescriptionResult holds what a description call generated. A title-only
+// answer leaves Summary empty: the stored summary stays as it is, since it may
+// have been corrected by hand. A summary-only answer leaves Title empty.
 type DescriptionResult struct {
 	Title   string
 	Summary string
 }
 
-// Description is the one call that writes an entry's title, and its summary
-// when the entry needs one, so a new entry costs no extra call for its title.
-// Rendering it is separate from running it so a caller can render under its
-// graph lock and run the call outside it.
+// Description is the one call that writes an entry's summary, its title when
+// the entry has none, or both, so an untitled entry costs no extra call for
+// its title. Rendering it is separate from running it so a caller can render
+// under its graph lock and run the call outside it.
 type Description struct {
-	Request   llm.Request
-	titleOnly bool
-	// keepsTitle marks a paired call whose title the caller supplied and
-	// keeps, so its generated title is never re-run.
-	keepsTitle    bool
+	Request       llm.Request
+	titleOnly     bool
+	summaryOnly   bool
 	entry         *model.Entry
 	graph         *model.Graph
 	language      string
@@ -45,22 +43,27 @@ type Description struct {
 }
 
 // NewDescription chooses the call an entry needs: with no summary, or with
-// regenerate set, the paired title-and-summary call over the full entry; with
-// a summary but no title, the title-only call over the stored summary.
-// configuredLanguage is the graph's authoring language locale code (empty =
-// English default). similarTitles are the titles of the entries nearest the
+// regenerate set, the summary call over the full entry, paired with its title
+// when it has none; with a summary but no title, the title-only call over the
+// stored summary. A stored title is never rewritten. configuredLanguage is the
+// graph's authoring language locale code (empty = English default). similarTitles are the titles of the entries nearest the
 // entry's body, which the new title must not conflict with.
 func NewDescription(entry *model.Entry, graph *model.Graph, configuredLanguage string, regenerate bool, similarTitles []string) (*Description, error) {
 	d := &Description{entry: entry, graph: graph, language: configuredLanguage, similarTitles: similarTitles}
 	switch {
 	case regenerate || entry.Summary == "":
 		sctx := newSummaryContext(entry, graph, configuredLanguage)
-		sctx.SimilarTitles = similarTitles
-		req, err := renderSummaryTemplates(llm.PurposeSummarize, "summary", summarySchema, sctx)
+		schema := summarySchema
+		if d.summaryOnly = entry.Title != ""; d.summaryOnly {
+			schema = summaryOnlySchema
+		} else {
+			sctx.WritesTitle, sctx.SimilarTitles = true, similarTitles
+		}
+		req, err := renderSummaryTemplates(llm.PurposeSummarize, "summary", schema, sctx)
 		if err != nil {
 			return nil, fmt.Errorf("rendering summary prompt: %w", err)
 		}
-		d.Request, d.keepsTitle = req, !regenerate && entry.Title != ""
+		d.Request = req
 		return d, nil
 	case entry.Title == "":
 		sctx := newTitleContext(entry, graph, configuredLanguage)
@@ -82,7 +85,7 @@ func NewDescription(entry *model.Entry, graph *model.Graph, configuredLanguage s
 // stored one, is what the re-run titles. Nil when the title repeats none; a
 // repeat after the re-run is stored as it is.
 func (d *Description) Retitle(result DescriptionResult) (*Description, error) {
-	if d.keepsTitle {
+	if d.summaryOnly {
 		return nil, nil
 	}
 	repeated, ok := model.RepeatedTitle(d.graph.Entries, result.Title, d.entry.ID)
@@ -116,9 +119,13 @@ func (d *Description) TitleOnly() bool {
 
 // Parse reads the call's answer.
 func (d *Description) Parse(output string) (DescriptionResult, error) {
-	if d.titleOnly {
+	switch {
+	case d.titleOnly:
 		title, err := parseTitleResponse(output)
 		return DescriptionResult{Title: title}, err
+	case d.summaryOnly:
+		summary, err := parseSummaryOnlyResponse(output)
+		return DescriptionResult{Summary: summary}, err
 	}
 	return parseSummaryResponse(output)
 }
@@ -182,6 +189,24 @@ func parseSummaryResponse(output string) (DescriptionResult, error) {
 	return DescriptionResult{Title: title, Summary: summary}, nil
 }
 
+func parseSummaryOnlyResponse(output string) (string, error) {
+	jsonText, err := extractJSONObject(output)
+	if err != nil {
+		return "", fmt.Errorf("reading summary answer: %w", err)
+	}
+	var resp struct {
+		Summary string `json:"summary"`
+	}
+	if err := json.Unmarshal([]byte(jsonText), &resp); err != nil {
+		return "", fmt.Errorf("parsing summary answer: %w", err)
+	}
+	summary := strings.TrimSpace(resp.Summary)
+	if summary == "" {
+		return "", fmt.Errorf("summary answer carries an empty summary")
+	}
+	return summary, nil
+}
+
 func parseTitleResponse(output string) (string, error) {
 	jsonText, err := extractJSONObject(output)
 	if err != nil {
@@ -216,11 +241,19 @@ type summaryContext struct {
 	StoredSummary      string
 	TitleRule          string
 	SimilarTitles      []string
+	// WritesTitle pairs the summary call with the title of an entry that has
+	// none.
+	WritesTitle bool
 }
 
+// newSummaryContext renders the entry without its title heading: the summary
+// states what the body says, and a title shown beside it would offer the
+// summary a shortcut around what the title leaves out.
 func newSummaryContext(entry *model.Entry, graph *model.Graph, configuredLanguage string) *summaryContext {
+	untitled := *entry
+	untitled.Content = entry.Prose()
 	sctx := &summaryContext{
-		EntryContent:       FormatEntryForPrompt(entry),
+		EntryContent:       FormatEntryForPrompt(&untitled),
 		ConfiguredLanguage: configuredLanguage,
 		TitleRule:          model.TitleRule,
 	}

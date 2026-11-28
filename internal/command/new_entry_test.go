@@ -106,7 +106,7 @@ func TestWritePath_RequiresIntentForDirective(t *testing.T) {
 		Type:        model.TypeDecision,
 		Layer:       model.LayerTactical,
 		Kind:        model.KindDirective,
-		Description: "a directive without intent",
+		Description: "# Command fixture entry\n\na directive without intent",
 	}
 	if !hasFindingOn(writeFindings(t, cmd, "20260414-120000-d-tac-abc"), "intent") {
 		t.Error("want an intent finding for directive without intent")
@@ -119,7 +119,7 @@ func TestWritePath_RequiresIntentForDefaultedDirective(t *testing.T) {
 	cmd := &command.NewEntryCmd{
 		Type:        model.TypeDecision,
 		Layer:       model.LayerTactical,
-		Description: "a defaulted directive without intent",
+		Description: "# Command fixture entry\n\na defaulted directive without intent",
 	}
 	if !hasFindingOn(writeFindings(t, cmd, "20260414-120000-d-tac-abc"), "intent") {
 		t.Error("want an intent finding for defaulted directive without intent")
@@ -133,7 +133,7 @@ func TestWritePath_AcceptsValidIntentOnDirective(t *testing.T) {
 			Layer:       model.LayerTactical,
 			Kind:        model.KindDirective,
 			Intent:      in,
-			Description: "a directive with intent",
+			Description: "# Command fixture entry\n\na directive with intent",
 		}
 		if findings := writeFindings(t, cmd, "20260414-120000-d-tac-abc"); len(findings) > 0 {
 			t.Errorf("intent %q: findings = %+v, want none", in, findings)
@@ -147,7 +147,7 @@ func TestWritePath_RejectsInvalidIntent(t *testing.T) {
 		Layer:       model.LayerTactical,
 		Kind:        model.KindDirective,
 		Intent:      "tentative",
-		Description: "a directive with a made-up intent",
+		Description: "# Command fixture entry\n\na directive with a made-up intent",
 	}
 	if !hasFindingOn(writeFindings(t, cmd, "20260414-120000-d-tac-abc"), "intent") {
 		t.Error("want an intent finding for invalid intent value")
@@ -160,7 +160,7 @@ func TestWritePath_RejectsIntentOnNonDirective(t *testing.T) {
 		Layer:       model.LayerTactical,
 		Kind:        model.KindPlan,
 		Intent:      "guiding",
-		Description: "a plan\n\n## Acceptance criteria\n\n- [ ] one",
+		Description: "# Command fixture entry\n\na plan\n\n## Acceptance criteria\n\n- [ ] one",
 	}
 	if !hasFindingOn(writeFindings(t, cmd, "20260414-120000-d-tac-abc"), "intent") {
 		t.Error("want an intent finding for intent on a non-directive decision")
@@ -173,7 +173,7 @@ func TestWritePath_AllowsNoIntentOnNonDirective(t *testing.T) {
 		Type:        model.TypeDecision,
 		Layer:       model.LayerTactical,
 		Kind:        model.KindContract,
-		Description: "a contract without intent",
+		Description: "# Command fixture entry\n\na contract without intent",
 	}
 	if findings := writeFindings(t, cmd, "20260414-120000-d-tac-abc"); len(findings) > 0 {
 		t.Errorf("findings = %+v, want none for a contract without intent", findings)
@@ -186,7 +186,7 @@ func TestBuildEntry_MapsIntent(t *testing.T) {
 		Layer:       model.LayerTactical,
 		Kind:        model.KindDirective,
 		Intent:      "settled",
-		Description: "a born-terminal directive",
+		Description: "# Command fixture entry\n\na born-terminal directive",
 	}
 	entry, err := cmd.BuildEntry("20260414-120000-d-tac-abc")
 	if err != nil {
@@ -205,7 +205,7 @@ func TestNewEntryCmdFactIndex(t *testing.T) {
 	cmd := &command.NewEntryCmd{
 		Type: model.TypeSignal, Layer: model.LayerTactical, Kind: model.KindFact,
 		TopicLabels: []string{"cli/view"}, Index: index,
-		Description: "a fact with an index",
+		Description: "# Command fixture entry\n\na fact with an index",
 	}
 	if findings := writeFindings(t, cmd, "20260719-120000-s-tac-idx"); len(findings) > 0 {
 		t.Fatalf("findings = %+v, want none for a valid indexed fact", findings)

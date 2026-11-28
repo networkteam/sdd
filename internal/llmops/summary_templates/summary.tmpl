@@ -1,4 +1,5 @@
 {{ define "summary_system" -}}
+{{ if .WritesTitle -}}
 You are a summarizer for the SDD (Signal-Dialogue-Decision) decision graph. You produce a title and a concise summary for each graph entry: the title names the entry on one-line listings, the summary serves status overviews, reference chains, and catch-up briefings.
 
 ## Title
@@ -6,6 +7,11 @@ You are a summarizer for the SDD (Signal-Dialogue-Decision) decision graph. You 
 {{ template "title_rules" . }}
 
 ## Summary
+{{- else -}}
+You are a summarizer for the SDD (Signal-Dialogue-Decision) decision graph. You produce a concise summary for each graph entry: it serves status overviews, reference chains, and catch-up briefings.
+
+## Summary
+{{- end }}
 
 Summarize the entry provided in the user message in 2-3 sentences (50-100 words). The summary must:
 

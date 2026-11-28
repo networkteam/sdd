@@ -110,7 +110,7 @@ func TestGroomCleanupDispatchesRealCapture(t *testing.T) {
 	// The closes target must have been served in full to this session.
 	session.LogRead(t, "show", []string{groomGapID}, nil)
 	serve = session.Report(t, capture.Instance, map[string]any{
-		"body":       "The gap is retired because the downstream work already covers it; grooming records the closure the graph implied.",
+		"body":       "# Proctest fixture entry\n\nThe gap is retired because the downstream work already covers it; grooming records the closure the graph implied.",
 		"entryKind":  "done",
 		"layer":      "tactical",
 		"closes":     []any{groomGapID},

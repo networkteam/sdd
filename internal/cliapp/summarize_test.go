@@ -23,7 +23,7 @@ func newFillFixture(t *testing.T) *appFixture {
 			_, _ = w.Write([]byte(`{"models":[]}`))
 			return
 		}
-		_, _ = w.Write([]byte(`{"model":"m","response":"{\"title\":\"filled title\",\"summary\":\"A generated summary.\"}","done":true}`))
+		_, _ = w.Write([]byte(`{"model":"m","response":"{\"title\":\"filled fixture title\",\"summary\":\"A generated summary.\"}","done":true}`))
 	}))
 	t.Cleanup(srv.Close)
 
@@ -74,7 +74,7 @@ func TestSummarizeCostLine(t *testing.T) {
 				t.Errorf("off a terminal each filled entry should get its own line:\n%s", result.stderr)
 			}
 			entry := f.read(t, appEntryRel)
-			if !strings.Contains(entry, "title: Filled title") || !strings.Contains(entry, tc.wantSummary) {
+			if !strings.Contains(entry, "title: Filled fixture title") || !strings.Contains(entry, tc.wantSummary) {
 				t.Errorf("the entry should gain its title beside the expected summary:\n%s", entry)
 			}
 			if status := runGit(t, f.root, "status", "--porcelain", "--", "decisions"); status != "" {
@@ -152,7 +152,7 @@ func TestSummarizeAllOnlyTitleCostLine(t *testing.T) {
 	if !strings.Contains(result.stderr, "Filling: 1 entries get a title, 0 entries get a summary, 0 entries get a summary and a title -> 1 model calls.") {
 		t.Errorf("the cost line should count the titles the fill writes:\n%s", result.stderr)
 	}
-	if entry := f.read(t, appEntryRel); !strings.Contains(entry, "title: Filled title") || !strings.Contains(entry, "summary: "+appSummary) {
+	if entry := f.read(t, appEntryRel); !strings.Contains(entry, "title: Filled fixture title") || !strings.Contains(entry, "summary: "+appSummary) {
 		t.Errorf("the fill should add the title beside the stored summary:\n%s", entry)
 	}
 }

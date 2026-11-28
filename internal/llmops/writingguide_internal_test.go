@@ -176,3 +176,20 @@ func TestRenderWritingGuidePrompt_ReferenceFacts(t *testing.T) {
 		t.Error("a missing fact source must fail loud")
 	}
 }
+
+// The guide judges what the title check cannot: the title heading reaches it
+// verbatim, and the form axis states what a title must be.
+func TestRenderWritingGuidePrompt_JudgesTheTitleHeading(t *testing.T) {
+	draft := &model.Entry{Type: model.TypeSignal, Kind: model.KindGap, Layer: model.LayerTactical, Content: "# Daemon project removal\n\nThe daemon project goes."}
+	req, err := renderWritingGuidePrompt(draft, nil, testReferenceFacts(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "The title, the body's opening `# ` heading, names the entry's subject, never its role in the graph; it is a noun phrase, writes code terms and proper nouns as backtick code spans, and claims nothing the body does not say."
+	if !strings.Contains(req.SystemPrompt, want) {
+		t.Errorf("the form axis should state the title judgment:\n%s", req.SystemPrompt)
+	}
+	if !strings.Contains(req.UserPrompt, "\n# Daemon project removal\n") {
+		t.Errorf("the draft should reach the guide with its title heading as written:\n%s", req.UserPrompt)
+	}
+}

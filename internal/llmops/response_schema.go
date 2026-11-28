@@ -20,6 +20,7 @@ var (
 	preflightSchema    = mustSchema("preflight.json")
 	writingGuideSchema = mustSchema("writing_guide.json")
 	summarySchema      = mustSchema("summary.json")
+	summaryOnlySchema  = mustSchema("summary_only.json")
 	titleSchema        = mustSchema("title.json")
 )
 

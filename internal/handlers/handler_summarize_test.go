@@ -152,11 +152,10 @@ func TestSummarize_ExplicitTitle(t *testing.T) {
 		wantTitle   string
 		wantSummary string
 	}{
-		{name: "title alone keeps the stored summary", title: "  hand-written title.  ", wantTitle: "Hand-written title", wantSummary: "summary: Stored summary."},
-		{name: "title beside text writes both", title: "  hand-written title.  ", text: &text, wantTitle: "Hand-written title", wantSummary: "summary: Hand-written summary."},
+		{name: "title alone keeps the stored summary", title: "  hand-written daemon title.  ", wantTitle: "Hand-written daemon title", wantSummary: "summary: Stored summary."},
+		{name: "title beside text writes both", title: "  hand-written daemon title.  ", text: &text, wantTitle: "Hand-written daemon title", wantSummary: "summary: Hand-written summary."},
 		{name: "a leading code span keeps its casing", title: "`sdd` info JSON output", wantTitle: "`sdd` info JSON output", wantSummary: "summary: Stored summary."},
 		{name: "a question mark is kept", title: "Should the daemon go?", wantTitle: "Should the daemon go?", wantSummary: "summary: Stored summary."},
-		{name: "a long title is stored whole", title: "Title " + strings.Repeat("words ", 20) + "beyond the length guidance", wantTitle: "Title " + strings.Repeat("words ", 20) + "beyond the length guidance", wantSummary: "summary: Stored summary."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -190,7 +189,10 @@ func TestSummarize_ExplicitTitle(t *testing.T) {
 
 func TestSummarize_ExplicitTitleRefusesAnUnusableTitle(t *testing.T) {
 	const id = "20260427-120301-s-prc-tt2"
-	for name, title := range map[string]string{"multi-line": "first line\nsecond line", "blank": "   ", "punctuation only": " … "} {
+	for name, title := range map[string]string{
+		"multi-line": "first line\nsecond line", "blank": "   ", "punctuation only": " … ",
+		"two words": "Daemon removal", "too long": "Title " + strings.Repeat("words ", 6) + "beyond the length guidance",
+	} {
 		t.Run(name, func(t *testing.T) {
 			graphDir := t.TempDir()
 			writeEntryFile(t, graphDir, id, "---\ntype: signal\nlayer: process\nkind: gap\n---\n\nBody.\n")
@@ -219,5 +221,25 @@ func TestSummarize_ExplicitTitleNeedsOneEntry(t *testing.T) {
 				t.Errorf("--title should need exactly one entry, got %v", err)
 			}
 		})
+	}
+}
+
+// An entry whose body opens with a title heading is titled by it: --title
+// fills only the frontmatter title of an entry without one.
+func TestSummarize_ExplicitTitleRefusesAnEntryWithATitleHeading(t *testing.T) {
+	const id = "20260427-120302-s-prc-tt3"
+	const document = "---\ntype: signal\nlayer: process\nkind: gap\nsummary: Stored summary.\n---\n\n# Approved heading title\n\nBody.\n"
+	graphDir := t.TempDir()
+	writeEntryFile(t, graphDir, id, document)
+	committer := &messageRecordingCommitter{}
+	h := handlers.New(handlers.Options{GraphDir: graphDir, Reader: &graphReader{}, Committer: committer})
+
+	title := "Hand-written daemon title"
+	err := h.Summarize(context.Background(), &command.SummarizeCmd{EntryIDs: []string{id}, ExplicitTitle: &title})
+	if err == nil || !strings.Contains(err.Error(), "--title") || !strings.Contains(err.Error(), "title heading") {
+		t.Fatalf("--title should be refused on an entry with a title heading, got %v", err)
+	}
+	if written := readEntryFile(t, graphDir, id); written != document || len(committer.messages) != 0 {
+		t.Errorf("a refused --title should leave the entry as it is:\n%s", written)
 	}
 }

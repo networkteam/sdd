@@ -384,14 +384,14 @@ func (e *Entry) IsTaskProcedure() bool {
 }
 
 // FirstSummarySentence returns the leading sentence of the entry's stored
-// summary, falling back to the body when no summary is stored — the
-// one-line micro-summary shared by show trees, brief entry lines, and
-// serve-side enumerations. A sentence ends at the first ". " or line
-// break, whichever comes first.
+// summary, falling back to the body after its title heading when no summary
+// is stored — the one-line micro-summary shared by show trees, brief entry
+// lines, and serve-side enumerations. A sentence ends at the first ". " or
+// line break, whichever comes first.
 func (e *Entry) FirstSummarySentence() string {
 	src := e.Summary
 	if src == "" {
-		src = e.Content
+		src = e.Prose()
 	}
 	src = strings.TrimSpace(src)
 	if i := strings.IndexByte(src, '\n'); i >= 0 {
@@ -872,21 +872,26 @@ func (e *Entry) LayerLabel() string {
 }
 
 // CaptureCommitMessage is the message of the commit that captures e. The
-// subject carries its type, layer and title, or its opening content where it
-// has no title, so the history names what was captured; the Entry trailer
-// carries its ID, so `git log --grep` finds the commit by entry.
+// subject carries its type, layer and title, its title heading, or its
+// opening content where it has neither, so the history names what was
+// captured; the Entry trailer carries its ID, so `git log --grep` finds the
+// commit by entry.
 func (e *Entry) CaptureCommitMessage() string {
 	name := e.Title
+	if name == "" {
+		name = e.HeadingTitle()
+	}
 	if name == "" {
 		name = e.ShortContent(72)
 	}
 	return fmt.Sprintf("sdd: %s %s %s\n\nEntry: %s", e.TypeLabel(), e.LayerLabel(), name, e.ID)
 }
 
-// ShortContent returns content truncated to maxLen, preferring sentence boundaries.
-// Accumulates complete sentences up to the limit. If no sentence fits, accumulates words.
+// ShortContent returns the body after its title heading truncated to maxLen,
+// preferring sentence boundaries. Accumulates complete sentences up to the
+// limit. If no sentence fits, accumulates words.
 func (e *Entry) ShortContent(maxLen int) string {
-	line := e.Content
+	line := e.Prose()
 	if idx := strings.Index(line, "\n"); idx >= 0 {
 		line = line[:idx]
 	}

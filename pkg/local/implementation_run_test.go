@@ -158,7 +158,7 @@ func TestImplementationRunMarkerIsGoneFromMainAfterTheMerge(t *testing.T) {
 			}
 			for _, report := range []map[string]any{
 				{
-					"body": "Delivered the anchor directive in commit abc1234.", "entryKind": "done", "layer": "tactical",
+					"body": "# Draft fixture entry\n\nDelivered the anchor directive in commit abc1234.", "entryKind": "done", "layer": "tactical",
 					"closes": []any{runAnchorID}, "topics": []any{"implementation/engine"}, "confidence": "high",
 				},
 				{"chooser": "playback", "choice": "confirm", "userWords": "confirm"},

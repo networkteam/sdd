@@ -16,6 +16,7 @@ import (
 	"github.com/networkteam/sdd/internal/finders"
 	"github.com/networkteam/sdd/internal/llmops"
 	"github.com/networkteam/sdd/internal/model"
+	"github.com/networkteam/sdd/internal/query"
 )
 
 // Summarize executes a SummarizeCmd: loads the graph, determines which
@@ -27,10 +28,11 @@ import (
 // the factory applies a rate limiter on top. A short-lived mutex guards graph
 // reads and writes; the LLM call itself runs without the lock.
 //
-// One call writes an entry's summary and title together. An --all run that
-// finds a summary without a title asks for the title alone, and one that finds
-// a title without a summary keeps the title, so what was set by hand survives
-// the fill.
+// A title is written only on an entry without a frontmatter title
+// (model.Entry.MirrorHeadingTitle says why), and never regenerated. One call
+// writes the summary and title of an entry lacking both; an entry with a
+// title gets a summary-only call, and one with a summary but no title the
+// title-only call, so what was set by hand survives the fill.
 //
 // When cmd.ExplicitText or cmd.ExplicitTitle is set, the LLM is bypassed
 // entirely: the supplied text is written on a single named entry.
@@ -106,9 +108,10 @@ func (h *Handler) Summarize(ctx context.Context, cmd *command.SummarizeCmd) erro
 	// writes, so the planned count is known up front.
 	regenerate := !isAll || cmd.Force
 	fields := cmd.Only.OrAll()
+	writesTitle := func(e *model.Entry) bool { return fields.Title && e.Title == "" }
 	var planned []*model.Entry
 	for _, entry := range entries {
-		if !regenerate && !entry.Unfilled(fields) {
+		if !fields.Summary && !writesTitle(entry) || !regenerate && !entry.Unfilled(fields) {
 			if cmd.OnSkipped != nil {
 				cmd.OnSkipped(entry.ID)
 			}
@@ -120,8 +123,9 @@ func (h *Handler) Summarize(ctx context.Context, cmd *command.SummarizeCmd) erro
 		cmd.OnPlanned(len(planned))
 	}
 
+	// Only a written title is kept apart from its neighbours' titles.
 	var finder *finders.SearchFinder
-	if len(planned) > 0 {
+	if slices.ContainsFunc(planned, writesTitle) {
 		finder, err = h.openTitleSearch(ctx, graph)
 		if err != nil {
 			return err
@@ -130,15 +134,18 @@ func (h *Handler) Summarize(ctx context.Context, cmd *command.SummarizeCmd) erro
 
 	for _, entry := range planned {
 		g.Go(func() error {
-			search, err := embedSimilarTitles(ctx, finder, entry)
-			if err != nil {
-				return err
+			var search *query.SearchQuery
+			if writesTitle(entry) {
+				var err error
+				if search, err = embedSimilarTitles(ctx, finder, entry); err != nil {
+					return err
+				}
 			}
 			// Search and render under read lock — other workers may be
 			// writing their own entries' summaries and titles concurrently,
 			// and those feed this prompt and the search's candidates.
 			graphMu.RLock()
-			writeTitle := fields.Title && (regenerate || entry.Title == "")
+			writeTitle := writesTitle(entry)
 			writeSummary := fields.Summary && (regenerate || entry.Summary == "")
 			// A field outside fields is kept: the call is chosen as if only
 			// the written field were missing.
@@ -268,6 +275,9 @@ func (h *Handler) summarizeExplicit(graph *model.Graph, idArg string, cmd *comma
 		entry.Summary = summary
 	}
 	if cmd.ExplicitTitle != nil {
+		if _, _, ok := model.BodyTitle(entry.Content); ok {
+			return fmt.Errorf("--title: %s opens with a title heading, which is its title; --title only titles an entry without one", entry.ID)
+		}
 		title, err := model.ParseTitle(*cmd.ExplicitTitle)
 		if err != nil {
 			return fmt.Errorf("--title: %w", err)

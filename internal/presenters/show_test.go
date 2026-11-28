@@ -449,3 +449,34 @@ func TestRenderShow_CarriesTheTitle(t *testing.T) {
 		t.Errorf("show should carry the entry's title, got:\n%s", out)
 	}
 }
+
+// Agent-facing show leaves the envelope's title out where the body's title
+// heading already names the entry; CLI show keeps both, the body verbatim.
+func TestRenderShow_TitleBesideATitleHeading(t *testing.T) {
+	headed := entry("20260410-100000-s-tac-hdd", withContent("# Graph commit placement\n\nGraph commits follow the graph's repository."))
+	headed.Title = "Graph commit placement"
+	untitledBody := entry("20260410-100001-s-tac-old", withContent("Graph commits follow the graph's repository."))
+	untitledBody.Title = "Graph commit placement"
+	omit := func(c *showConfig) { c.render.OmitHeadedTitle = true }
+	cases := []struct {
+		name      string
+		entry     *model.Entry
+		opts      []showOpt
+		wantTitle bool
+	}{
+		{name: "CLI show keeps the title beside a heading", entry: headed, wantTitle: true},
+		{name: "agent show leaves the title out beside a heading", entry: headed, opts: []showOpt{omit}},
+		{name: "agent show keeps the title of a body without a heading", entry: untitledBody, opts: []showOpt{omit}, wantTitle: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			out := renderShow(t, model.NewGraph([]*model.Entry{tc.entry}), []string{tc.entry.ID}, tc.opts...)
+			if strings.Contains(out, "title: Graph commit placement") != tc.wantTitle {
+				t.Errorf("the envelope should carry the title only where no heading names the entry for an agent:\n%s", out)
+			}
+			if _, _, headed := model.BodyTitle(tc.entry.Content); headed && !strings.Contains(out, "## Graph commit placement") {
+				t.Errorf("the body should keep its title heading, demoted under the body section:\n%s", out)
+			}
+		})
+	}
+}

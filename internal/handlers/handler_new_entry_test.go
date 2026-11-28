@@ -2,7 +2,6 @@ package handlers_test
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -54,6 +53,13 @@ func (f *fakeReader) DeclaredDependencies(context.Context, model.RepoID) ([]mode
 	return nil, nil
 }
 
+// fixtureHeading opens every body these tests write: a new entry's body
+// opens with its title heading.
+const (
+	fixtureTitle   = "Handler fixture entry"
+	fixtureHeading = "# " + fixtureTitle + "\n\n"
+)
+
 // recordingCommitter captures commit calls so tests can assert whether a
 // commit was attempted. Set err to make Commit fail (the fail-loud path).
 type recordingCommitter struct {
@@ -79,11 +85,10 @@ func TestNewEntry_CommitMessageNamesTitleAndID(t *testing.T) {
 	committer := &recordingCommitter{}
 	var id string
 	h := handlers.New(handlers.Options{GraphDir: tmp, SDDDir: sddDir, Reader: &fakeReader{}, Committer: committer, Stderr: &bytes.Buffer{}})
-	title := "Entry ID in the commit"
 
 	err := h.NewEntry(context.Background(), &command.NewEntryCmd{
-		Type: model.TypeSignal, Layer: model.LayerTactical, Description: "A capture commit names its entry.",
-		Summary: "The capture commit names its entry.", Title: &title, SkipPreflight: true,
+		Type: model.TypeSignal, Layer: model.LayerTactical, Description: "# Entry ID in the commit\n\nA capture commit names its entry.",
+		Summary: "The capture commit names its entry.", SkipPreflight: true,
 		OnNewEntry: func(newID, _ string) { id = newID },
 	})
 	if err != nil {
@@ -119,7 +124,7 @@ func TestNewEntry_CommitFailure_IsLoudAndDurable(t *testing.T) {
 	cmd := &command.NewEntryCmd{
 		Type:          model.TypeSignal,
 		Layer:         model.LayerTactical,
-		Description:   "durable but loud",
+		Description:   fixtureHeading + "durable but loud",
 		SkipPreflight: true,
 		OnNewEntry:    func(id, _ string) { reportedID = id },
 	}
@@ -189,7 +194,7 @@ func TestNewEntry_SummaryFailure_IsLoudAndDurable(t *testing.T) {
 			err := h.NewEntry(context.Background(), &command.NewEntryCmd{
 				Type:          model.TypeSignal,
 				Layer:         model.LayerTactical,
-				Description:   "summary fails loud",
+				Description:   fixtureHeading + "summary fails loud",
 				SkipPreflight: true,
 				OnNewEntry:    func(id, _ string) { reportedID = id },
 			})
@@ -199,7 +204,7 @@ func TestNewEntry_SummaryFailure_IsLoudAndDurable(t *testing.T) {
 			if err == nil {
 				t.Fatal("the summary failure should propagate")
 			}
-			want := "entry " + reportedID + " is written without a generated summary or title (run sdd summarize " + reportedID + " to fill it): summarizing: "
+			want := "entry " + reportedID + " is written without a generated summary (run sdd summarize " + reportedID + " to fill it): summarizing: "
 			if !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "provider unreachable") {
 				t.Errorf("the error should name the entry, the summarize call and the cause, got %v", err)
 			}
@@ -210,20 +215,23 @@ func TestNewEntry_SummaryFailure_IsLoudAndDurable(t *testing.T) {
 				t.Errorf("the written entry should still be committed, got %d commits", committer.calls)
 			}
 			entry := readWrittenEntry(t, tmp, reportedID)
-			if entry.Summary != "" || entry.Title != "" {
-				t.Errorf("the entry should be written without a summary or title, got title %q summary %q", entry.Title, entry.Summary)
+			if entry.Summary != "" || entry.Title != fixtureTitle {
+				t.Errorf("the entry should be written with its heading's title and without a summary, got title %q summary %q", entry.Title, entry.Summary)
 			}
 		})
 	}
 }
 
-func TestNewEntry_UnusableTitleIsRefused(t *testing.T) {
+// A body without a title heading passing the title rule is refused before
+// any call, naming the rule and what failed.
+func TestNewEntry_RefusesABodyWithoutAValidTitleHeading(t *testing.T) {
 	cases := []struct {
-		name, title, want string
+		name, body, failure string
 	}{
-		{name: "two lines", title: "Supplied\ntitle", want: "more than one line"},
-		{name: "nothing left once normalized", title: " … ", want: "--title: the title is empty"},
-		{name: "empty", title: "", want: "--title: the title is empty"},
+		{name: "no heading", body: "An observed gap.", failure: model.ErrNoBodyTitle.Error()},
+		{name: "too many words", body: "# One two three four five six seven eight nine\n\nAn observed gap.", failure: model.ErrTitleWords.Error()},
+		{name: "too long", body: "# Extraordinarily lengthy characterization of observations\n\nAn observed gap.", failure: model.ErrTitleLength.Error()},
+		{name: "quoted", body: "# The \"daemon\" removal plan\n\nAn observed gap.", failure: model.ErrTitleQuotes.Error()},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -232,18 +240,18 @@ func TestNewEntry_UnusableTitleIsRefused(t *testing.T) {
 			if err := os.MkdirAll(sddDir, 0755); err != nil {
 				t.Fatal(err)
 			}
+			stderr := &bytes.Buffer{}
 			h := handlers.New(handlers.Options{
 				GraphDir: tmp, SDDDir: sddDir, Reader: &fakeReader{}, Committer: &recordingCommitter{},
-				LLMRunner: &trippingRunner{t: t}, Stderr: &bytes.Buffer{},
+				LLMRunner: &trippingRunner{t: t}, Stderr: stderr,
 			})
 			var id string
 			err := h.NewEntry(context.Background(), &command.NewEntryCmd{
-				Type: model.TypeSignal, Layer: model.LayerTactical, Description: "an unusable title",
-				Summary: "A supplied summary.", Title: new(tc.title), SkipPreflight: true,
+				Type: model.TypeSignal, Layer: model.LayerTactical, Description: tc.body, SkipPreflight: true,
 				OnNewEntry: func(newID, _ string) { id = newID },
 			})
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("an unusable title should be refused, got %v", err)
+			if err == nil || !strings.Contains(stderr.String(), model.BodyTitleRule) || !strings.Contains(stderr.String(), tc.failure) {
+				t.Fatalf("the body should be refused naming the title heading rule and what failed, got %v:\n%s", err, stderr.String())
 			}
 			if id != "" {
 				t.Errorf("no entry should be written, got %s", id)
@@ -260,7 +268,7 @@ func TestNewEntry_DryRun_SavesStdinOnAnEarlyRefusal(t *testing.T) {
 		cmd  command.NewEntryCmd
 	}{
 		{name: "invalid command", cmd: command.NewEntryCmd{Type: model.TypeSignal}},
-		{name: "unusable title", cmd: command.NewEntryCmd{Type: model.TypeSignal, Layer: model.LayerTactical, Title: new("Supplied\ntitle")}},
+		{name: "body without a title heading", cmd: command.NewEntryCmd{Type: model.TypeSignal, Layer: model.LayerTactical}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -303,8 +311,8 @@ func TestNewEntry_CancelledSummaryKeepsTheHint(t *testing.T) {
 		commitErr error
 		want      []string
 	}{
-		{name: "commit succeeds", want: []string{"is written without a generated summary or title (run sdd summarize "}},
-		{name: "commit fails", commitErr: errors.New("signing timed out"), want: []string{"is written without a generated summary or title", "git commit: signing timed out"}},
+		{name: "commit succeeds", want: []string{"is written without a generated summary (run sdd summarize "}},
+		{name: "commit fails", commitErr: errors.New("signing timed out"), want: []string{"is written without a generated summary", "git commit: signing timed out"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -320,7 +328,7 @@ func TestNewEntry_CancelledSummaryKeepsTheHint(t *testing.T) {
 				LLMRunner: cancellingSummaryRunner{cancel: cancel}, Stderr: &bytes.Buffer{},
 			})
 			err := h.NewEntry(ctx, &command.NewEntryCmd{
-				Type: model.TypeSignal, Layer: model.LayerTactical, Description: "cancelled during the summary call", SkipPreflight: true,
+				Type: model.TypeSignal, Layer: model.LayerTactical, Description: fixtureHeading + "cancelled during the summary call", SkipPreflight: true,
 			})
 			if !errors.Is(err, context.Canceled) {
 				t.Fatalf("the run should fail with the cancellation, got %v", err)
@@ -335,51 +343,36 @@ func TestNewEntry_CancelledSummaryKeepsTheHint(t *testing.T) {
 	}
 }
 
-// The failure's hint names the command that fills what is missing and keeps
-// what the caller supplied.
-func TestNewEntry_SummaryFailureHint_KeepsTheSuppliedField(t *testing.T) {
-	cases := []struct {
-		name, summary, title, missing, flag string
-		only                                model.DescriptionFields
-	}{
-		{name: "a supplied summary", summary: "A supplied summary.", missing: "title", flag: " --only=title", only: model.DescriptionFields{Title: true}},
-		{name: "a supplied title", title: "Supplied title", missing: "summary", flag: " --only=summary", only: model.DescriptionFields{Summary: true}},
-		{name: "neither supplied", missing: "summary or title"},
+// The failure's hint names the command that fills the summary, and the fill
+// keeps the title heading's title.
+func TestNewEntry_SummaryFailureHint_FillsTheSummaryAlone(t *testing.T) {
+	tmp := t.TempDir()
+	sddDir := filepath.Join(tmp, ".sdd")
+	if err := os.MkdirAll(sddDir, 0755); err != nil {
+		t.Fatal(err)
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tmp := t.TempDir()
-			sddDir := filepath.Join(tmp, ".sdd")
-			if err := os.MkdirAll(sddDir, 0755); err != nil {
-				t.Fatal(err)
-			}
-			h := handlers.New(handlers.Options{
-				GraphDir: tmp, SDDDir: sddDir, Reader: &graphReader{}, Committer: &recordingCommitter{},
-				LLMRunner: failingRunner{}, Stderr: &bytes.Buffer{},
-			})
-			var id string
-			err := h.NewEntry(context.Background(), &command.NewEntryCmd{
-				Type: model.TypeSignal, Layer: model.LayerTactical, Description: "the hint keeps what was supplied",
-				Summary: tc.summary, Title: optionalTitle(tc.title), SkipPreflight: true,
-				OnNewEntry: func(newID, _ string) { id = newID },
-			})
-			want := "entry " + id + " is written without a generated " + tc.missing + " (run sdd summarize " + id + tc.flag + " to fill it): summarizing: "
-			if err == nil || !strings.Contains(err.Error(), want) {
-				t.Fatalf("the failure should name what is missing and the command that fills it, got %v", err)
-			}
+	h := handlers.New(handlers.Options{
+		GraphDir: tmp, SDDDir: sddDir, Reader: &graphReader{}, Committer: &recordingCommitter{},
+		LLMRunner: failingRunner{}, Stderr: &bytes.Buffer{},
+	})
+	var id string
+	err := h.NewEntry(context.Background(), &command.NewEntryCmd{
+		Type: model.TypeSignal, Layer: model.LayerTactical, Description: fixtureHeading + "the hint names the fill", SkipPreflight: true,
+		OnNewEntry: func(newID, _ string) { id = newID },
+	})
+	want := "entry " + id + " is written without a generated summary (run sdd summarize " + id + " to fill it): summarizing: "
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("the failure should name what is missing and the command that fills it, got %v", err)
+	}
 
-			fill := handlers.New(handlers.Options{
-				GraphDir: tmp, Reader: &graphReader{}, Committer: &recordingCommitter{}, LLMRunner: &stubRunner{text: "GENERATED"},
-			})
-			if err := fill.Summarize(context.Background(), &command.SummarizeCmd{EntryIDs: []string{id}, Only: tc.only}); err != nil {
-				t.Fatalf("Summarize: %v", err)
-			}
-			entry := readWrittenEntry(t, tmp, id)
-			wantSummary, wantTitle := cmp.Or(tc.summary, "GENERATED"), cmp.Or(tc.title, storedTitle)
-			if entry.Summary != wantSummary || entry.Title != wantTitle {
-				t.Errorf("the hinted fill should keep the supplied field and fill the other, got title %q summary %q", entry.Title, entry.Summary)
-			}
-		})
+	runner := &stubRunner{text: "GENERATED"}
+	fill := handlers.New(handlers.Options{GraphDir: tmp, Reader: &graphReader{}, Committer: &recordingCommitter{}, LLMRunner: runner})
+	if err := fill.Summarize(context.Background(), &command.SummarizeCmd{EntryIDs: []string{id}}); err != nil {
+		t.Fatalf("Summarize: %v", err)
+	}
+	entry := readWrittenEntry(t, tmp, id)
+	if entry.Summary != "GENERATED" || entry.Title != fixtureTitle || runner.purposeCount(llm.PurposeTitle) != 0 {
+		t.Errorf("the hinted fill should write the summary and keep the heading's title, got title %q summary %q, calls %v", entry.Title, entry.Summary, runner.byUse)
 	}
 }
 
@@ -411,7 +404,7 @@ func TestNewEntry_DryRun_SavesStdinOnValidationFailure(t *testing.T) {
 	cmd := &command.NewEntryCmd{
 		Type:        model.TypeSignal,
 		Layer:       model.LayerTactical,
-		Description: "test signal",
+		Description: fixtureHeading + "test signal",
 		Refs:        []model.Ref{{ID: "nonexistent-dangling-ref", Kind: model.RefKindUnknown}}, // triggers validation failure
 		Attachments: []command.Attachment{
 			{Source: "-", Target: "plan.md", Data: stdinContent},
@@ -486,7 +479,7 @@ func TestNewEntry_DryRun_Pass_SavesStdinOnce(t *testing.T) {
 	cmd := &command.NewEntryCmd{
 		Type:        model.TypeSignal,
 		Layer:       model.LayerTactical,
-		Description: "valid signal",
+		Description: fixtureHeading + "valid signal",
 		Attachments: []command.Attachment{
 			{Source: "-", Target: "plan.md", Data: []byte("hello")},
 		},
@@ -537,7 +530,7 @@ func TestNewEntry_PreflightReject_SavesStdin(t *testing.T) {
 	cmd := &command.NewEntryCmd{
 		Type:        model.TypeSignal,
 		Layer:       model.LayerTactical,
-		Description: "signal the validator will reject",
+		Description: fixtureHeading + "signal the validator will reject",
 		Attachments: []command.Attachment{
 			{Source: "-", Target: "plan.md", Data: []byte("rejection test content")},
 		},
@@ -615,7 +608,7 @@ func TestNewEntry_ResolvesShortRefs(t *testing.T) {
 		Layer:         model.LayerTactical,
 		Kind:          model.KindDirective,
 		Intent:        "guiding",
-		Description:   "new decision referencing short-form ID",
+		Description:   fixtureHeading + "new decision referencing short-form ID",
 		Refs:          []model.Ref{{ID: "s-stg-aaa", Kind: model.RefKindUnknown}},
 		SkipPreflight: true,
 		DryRun:        true, // stop before writing; we only care about resolution + validation
@@ -657,7 +650,7 @@ func TestNewEntry_AmbiguousShortRefErrors(t *testing.T) {
 		Layer:         model.LayerTactical,
 		Kind:          model.KindDirective,
 		Intent:        "guiding",
-		Description:   "decision with ambiguous short ref",
+		Description:   fixtureHeading + "decision with ambiguous short ref",
 		Refs:          []model.Ref{{ID: "s-stg-xyz", Kind: model.RefKindUnknown}},
 		SkipPreflight: true,
 		DryRun:        true,
@@ -714,7 +707,7 @@ func TestNewEntry_WritesEntryByKind(t *testing.T) {
 			name: "signal gap",
 			cmd: command.NewEntryCmd{
 				Type: model.TypeSignal, Layer: model.LayerConceptual, Kind: model.KindGap,
-				Description: "A gap needing attention.", Confidence: "medium",
+				Description: fixtureHeading + "A gap needing attention.", Confidence: "medium",
 			},
 			asserts: func(t *testing.T, e *model.Entry) {
 				assertKindAndNoKindSpecificFields(t, e, model.KindGap)
@@ -724,7 +717,7 @@ func TestNewEntry_WritesEntryByKind(t *testing.T) {
 			name: "signal fact",
 			cmd: command.NewEntryCmd{
 				Type: model.TypeSignal, Layer: model.LayerConceptual, Kind: model.KindFact,
-				Description: "A fact observed in practice.", Confidence: "high",
+				Description: fixtureHeading + "A fact observed in practice.", Confidence: "high",
 			},
 			asserts: func(t *testing.T, e *model.Entry) {
 				assertKindAndNoKindSpecificFields(t, e, model.KindFact)
@@ -734,7 +727,7 @@ func TestNewEntry_WritesEntryByKind(t *testing.T) {
 			name: "signal question",
 			cmd: command.NewEntryCmd{
 				Type: model.TypeSignal, Layer: model.LayerConceptual, Kind: model.KindQuestion,
-				Description: "How should X behave under Y?", Confidence: "medium",
+				Description: fixtureHeading + "How should X behave under Y?", Confidence: "medium",
 			},
 			asserts: func(t *testing.T, e *model.Entry) {
 				assertKindAndNoKindSpecificFields(t, e, model.KindQuestion)
@@ -744,7 +737,7 @@ func TestNewEntry_WritesEntryByKind(t *testing.T) {
 			name: "signal insight",
 			cmd: command.NewEntryCmd{
 				Type: model.TypeSignal, Layer: model.LayerConceptual, Kind: model.KindInsight,
-				Description: "Synthesis across recent dialogue.", Confidence: "medium",
+				Description: fixtureHeading + "Synthesis across recent dialogue.", Confidence: "medium",
 			},
 			asserts: func(t *testing.T, e *model.Entry) {
 				assertKindAndNoKindSpecificFields(t, e, model.KindInsight)
@@ -755,7 +748,7 @@ func TestNewEntry_WritesEntryByKind(t *testing.T) {
 			seed: []*model.Entry{closeTarget},
 			cmd: command.NewEntryCmd{
 				Type: model.TypeSignal, Layer: model.LayerTactical, Kind: model.KindDone,
-				Description: "Implemented the thing.", Confidence: "high",
+				Description: fixtureHeading + "Implemented the thing.", Confidence: "high",
 				Closes: []string{closeTargetID},
 			},
 			asserts: func(t *testing.T, e *model.Entry) {
@@ -769,7 +762,7 @@ func TestNewEntry_WritesEntryByKind(t *testing.T) {
 			name: "signal actor",
 			cmd: command.NewEntryCmd{
 				Type: model.TypeSignal, Layer: model.LayerProcess, Kind: model.KindActor,
-				Description: "Christopher is the primary human contributor on the SDD project.",
+				Description: fixtureHeading + "Christopher is the primary human contributor on the SDD project.",
 				Confidence:  "high",
 				Canonical:   "Christopher",
 				Aliases:     []string{"Chris", "CH"},
@@ -793,7 +786,7 @@ func TestNewEntry_WritesEntryByKind(t *testing.T) {
 			name: "decision directive",
 			cmd: command.NewEntryCmd{
 				Type: model.TypeDecision, Layer: model.LayerConceptual, Kind: model.KindDirective,
-				Description: "Go in direction X.", Confidence: "high", Intent: "guiding",
+				Description: fixtureHeading + "Go in direction X.", Confidence: "high", Intent: "guiding",
 			},
 			asserts: func(t *testing.T, e *model.Entry) {
 				assertKindAndNoKindSpecificFields(t, e, model.KindDirective)
@@ -806,7 +799,7 @@ func TestNewEntry_WritesEntryByKind(t *testing.T) {
 			name: "decision activity",
 			cmd: command.NewEntryCmd{
 				Type: model.TypeDecision, Layer: model.LayerTactical, Kind: model.KindActivity,
-				Description: "Do the scoped work.", Confidence: "medium",
+				Description: fixtureHeading + "Do the scoped work.", Confidence: "medium",
 			},
 			asserts: func(t *testing.T, e *model.Entry) {
 				assertKindAndNoKindSpecificFields(t, e, model.KindActivity)
@@ -816,7 +809,7 @@ func TestNewEntry_WritesEntryByKind(t *testing.T) {
 			name: "decision plan",
 			cmd: command.NewEntryCmd{
 				Type: model.TypeDecision, Layer: model.LayerTactical, Kind: model.KindPlan,
-				Description: "Plan body.\n\n## Acceptance criteria\n- [ ] finish X\n",
+				Description: fixtureHeading + "Plan body.\n\n## Acceptance criteria\n- [ ] finish X\n",
 				Confidence:  "medium",
 			},
 			asserts: func(t *testing.T, e *model.Entry) {
@@ -830,7 +823,7 @@ func TestNewEntry_WritesEntryByKind(t *testing.T) {
 			name: "decision contract",
 			cmd: command.NewEntryCmd{
 				Type: model.TypeDecision, Layer: model.LayerConceptual, Kind: model.KindContract,
-				Description: "Always honor invariant Z.", Confidence: "high",
+				Description: fixtureHeading + "Always honor invariant Z.", Confidence: "high",
 			},
 			asserts: func(t *testing.T, e *model.Entry) {
 				assertKindAndNoKindSpecificFields(t, e, model.KindContract)
@@ -840,7 +833,7 @@ func TestNewEntry_WritesEntryByKind(t *testing.T) {
 			name: "decision aspiration",
 			cmd: command.NewEntryCmd{
 				Type: model.TypeDecision, Layer: model.LayerStrategic, Kind: model.KindAspiration,
-				Description: "Pull toward W.", Confidence: "medium",
+				Description: fixtureHeading + "Pull toward W.", Confidence: "medium",
 			},
 			asserts: func(t *testing.T, e *model.Entry) {
 				assertKindAndNoKindSpecificFields(t, e, model.KindAspiration)
@@ -851,7 +844,7 @@ func TestNewEntry_WritesEntryByKind(t *testing.T) {
 			seed: []*model.Entry{existingActor},
 			cmd: command.NewEntryCmd{
 				Type: model.TypeDecision, Layer: model.LayerProcess, Kind: model.KindRole,
-				Description: "Christopher reviews architectural decisions.",
+				Description: fixtureHeading + "Christopher reviews architectural decisions.",
 				Confidence:  "medium",
 				Actor:       "Christopher",
 				Refs:        []model.Ref{{ID: actorHeadID, Kind: model.RefKindUnknown}},
@@ -977,9 +970,8 @@ func TestNewEntry_ExplicitSummary_SkipsLLM(t *testing.T) {
 	cmd := &command.NewEntryCmd{
 		Type:          model.TypeSignal,
 		Layer:         model.LayerTactical,
-		Description:   "exercising the explicit summary path",
+		Description:   fixtureHeading + "exercising the explicit summary path",
 		Summary:       custom,
-		Title:         new("custom title"),
 		SkipPreflight: true,
 		OnNewEntry: func(id, summary string) {
 			reportedID = id
@@ -1012,17 +1004,9 @@ func TestNewEntry_ExplicitSummary_SkipsLLM(t *testing.T) {
 	}
 }
 
-// optionalTitle is a supplied --title, nil when empty.
-func optionalTitle(title string) *string {
-	if title == "" {
-		return nil
-	}
-	return &title
-}
-
-// newTitledEntry runs NewEntry with the given summary and title against
-// runner and returns the written entry.
-func newTitledEntry(t *testing.T, runner llm.Runner, summary, title string) *model.Entry {
+// newEntryWith runs NewEntry with the given summary against runner and
+// returns the written entry.
+func newEntryWith(t *testing.T, runner llm.Runner, summary string) *model.Entry {
 	t.Helper()
 	tmp := t.TempDir()
 	sddDir := filepath.Join(tmp, ".sdd")
@@ -1035,76 +1019,40 @@ func newTitledEntry(t *testing.T, runner llm.Runner, summary, title string) *mod
 	})
 	var id string
 	err := h.NewEntry(context.Background(), &command.NewEntryCmd{
-		Type: model.TypeSignal, Layer: model.LayerTactical, Description: "exercising title generation",
-		Summary: summary, Title: optionalTitle(title), SkipPreflight: true,
+		Type: model.TypeSignal, Layer: model.LayerTactical, Description: fixtureHeading + "exercising the title heading",
+		Summary: summary, SkipPreflight: true,
 		OnNewEntry: func(newID, _ string) { id = newID },
 	})
 	if err != nil {
 		t.Fatalf("NewEntry: %v", err)
 	}
-	relPath, err := model.IDToRelPath(id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(filepath.Join(tmp, relPath))
-	if err != nil {
-		t.Fatal(err)
-	}
-	entry, err := model.ParseEntry(id+".md", string(data))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return entry
+	return readWrittenEntry(t, tmp, id)
 }
 
-func TestNewEntry_GeneratedTitle(t *testing.T) {
+// The title heading is mirrored into the frontmatter title; the model writes
+// the summary alone, and a supplied summary costs no call.
+func TestNewEntry_TitleHeadingIsTheTitle(t *testing.T) {
 	cases := []struct {
-		name         string
-		summary      string
-		title        string
-		wantPurpose  llm.Purpose
-		wantTitle    string
-		wantSummary  string
-		otherPurpose llm.Purpose
+		name        string
+		summary     string
+		wantCalls   int
+		wantSummary string
 	}{
-		{name: "a supplied summary costs only a title call", summary: "A supplied summary.", wantPurpose: llm.PurposeTitle, wantTitle: storedTitle, wantSummary: "A supplied summary.", otherPurpose: llm.PurposeSummarize},
-		{name: "a generated summary brings its title", wantPurpose: llm.PurposeSummarize, wantTitle: storedTitle, wantSummary: "GENERATED", otherPurpose: llm.PurposeTitle},
-		{name: "a supplied title beside a generated summary is kept", title: "Supplied title", wantPurpose: llm.PurposeSummarize, wantTitle: "Supplied title", wantSummary: "GENERATED", otherPurpose: llm.PurposeTitle},
+		{name: "a generated summary comes from a summary-only call", wantCalls: 1, wantSummary: "GENERATED"},
+		{name: "a supplied summary costs no call", summary: "A supplied summary.", wantSummary: "A supplied summary."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			runner := &stubRunner{text: "GENERATED"}
-			entry := newTitledEntry(t, runner, tc.summary, tc.title)
-			if runner.purposeCount(tc.wantPurpose) != 1 || runner.purposeCount(tc.otherPurpose) != 0 {
-				t.Errorf("one call of the expected purpose should run, got %v", runner.byUse)
+			entry := newEntryWith(t, runner, tc.summary)
+			if runner.purposeCount(llm.PurposeSummarize) != tc.wantCalls || runner.purposeCount(llm.PurposeTitle) != 0 {
+				t.Errorf("no title call should run, got %v", runner.byUse)
 			}
-			if entry.Title != tc.wantTitle || entry.Summary != tc.wantSummary {
-				t.Errorf("the entry should carry the expected title beside the expected summary, got title %q summary %q", entry.Title, entry.Summary)
+			if entry.Title != fixtureTitle || entry.Summary != tc.wantSummary {
+				t.Errorf("the entry should carry its heading's title beside the expected summary, got title %q summary %q", entry.Title, entry.Summary)
 			}
-		})
-	}
-}
-
-func TestNewEntry_NormalizesTheSuppliedTitle(t *testing.T) {
-	cases := []struct {
-		name      string
-		title     string
-		wantTitle string
-	}{
-		{name: "quotes and trailing punctuation removed", title: `Supplied "title".`, wantTitle: "Supplied title"},
-		{name: "a question mark kept", title: "Should the daemon go?", wantTitle: "Should the daemon go?"},
-		{name: "a leading code span kept", title: "`sdd` info JSON output", wantTitle: "`sdd` info JSON output"},
-		{name: "a long title stored whole", title: "Title " + strings.Repeat("words ", 20) + "beyond the length guidance", wantTitle: "Title " + strings.Repeat("words ", 20) + "beyond the length guidance"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			runner := &stubRunner{text: "GENERATED"}
-			entry := newTitledEntry(t, runner, "A supplied summary.", tc.title)
-			if runner.callCount() != 0 {
-				t.Errorf("a usable supplied title should cost no call, got %d calls", runner.callCount())
-			}
-			if entry.Title != tc.wantTitle {
-				t.Errorf("the stored title should be the normalized one, got %q", entry.Title)
+			if !strings.HasPrefix(entry.Content, fixtureHeading) {
+				t.Errorf("the body should keep its title heading, got %q", entry.Content)
 			}
 		})
 	}

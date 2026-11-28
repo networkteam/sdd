@@ -346,7 +346,7 @@ func schemaForType(t VarType, desc string) map[string]any {
 			},
 		}
 	default:
-		// text, label, participant, attachment-handle, title
+		// text, label, participant, attachment-handle
 		schema = map[string]any{"type": "string"}
 	}
 	if desc != "" {

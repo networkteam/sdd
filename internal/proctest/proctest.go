@@ -49,6 +49,7 @@ type GuideFinding struct {
 type LLMScript struct {
 	mu                sync.Mutex
 	calls             map[llm.Purpose]int
+	requests          map[llm.Purpose][]llm.Request
 	PreflightFindings []PreflightFinding
 	GuideFindings     []GuideFinding
 	Title             string
@@ -62,15 +63,23 @@ func (s *LLMScript) Calls(purpose llm.Purpose) int {
 	return s.calls[purpose]
 }
 
+// Requests returns the requests the runner ran for the purpose, in order.
+func (s *LLMScript) Requests(purpose llm.Purpose) []llm.Request {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]llm.Request(nil), s.requests[purpose]...)
+}
+
 var scriptIdentity = llm.Identity{Provider: "proctest", Model: "scripted"}
 
 func (s *LLMScript) Run(_ context.Context, request llm.Request) (llm.Result, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.calls == nil {
-		s.calls = map[llm.Purpose]int{}
+		s.calls, s.requests = map[llm.Purpose]int{}, map[llm.Purpose][]llm.Request{}
 	}
 	s.calls[request.Purpose]++
+	s.requests[request.Purpose] = append(s.requests[request.Purpose], request)
 	switch request.Purpose {
 	case llm.PurposeSummarize:
 		return marshalAnswer(map[string]string{"title": s.Title, "summary": s.Summary})
@@ -309,7 +318,7 @@ func NewWorld(t *testing.T, opts ...Option) *World {
 	if err != nil {
 		t.Fatal(err)
 	}
-	script := &LLMScript{Title: "generated title", Summary: "A generated summary."}
+	script := &LLMScript{Title: "generated fixture title", Summary: "A generated summary."}
 	options := sdd.ProjectRuntimeOptions{
 		Project: sdd.ProjectRef{ID: "proctest"}, DefaultBranch: "main",
 		Graph: graph, LLM: script, Finalizers: cfg.finalizers,

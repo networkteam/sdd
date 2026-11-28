@@ -25,7 +25,7 @@ func TestCreateEntryRetryKeepsIdentityAndSkipsPreparationAfterPublication(t *tes
 		}
 		return llm.Result{Text: `{"title": "Test title", "summary": "The actual published summary."}`}, nil
 	})})
-	draft := f.identifiedDraft(sdd.EntryDraft{Kind: "gap", Layer: "tactical", Confidence: "high", Body: "A publication reuses the identity recorded by its invocation."})
+	draft := f.identifiedDraft(sdd.EntryDraft{Kind: "gap", Layer: "tactical", Confidence: "high", Body: "# Draft fixture entry\n\nA publication reuses the identity recorded by its invocation."})
 	if result, err := f.app.CreateEntry(t.Context(), f.identity, "example", f.binding, draft); err == nil || result.EntryID != draft.EntryID {
 		t.Fatalf("failed preparation = %+v, %v", result, err)
 	}
@@ -56,7 +56,7 @@ func TestCreateEntryRetryCompletesRequiredFinalizerWithoutAnotherSummary(t *test
 			return llm.Result{Text: `{"title": "Test title", "summary": "A durable publication still requires composition completion."}`}, nil
 		}),
 	})
-	draft := f.identifiedDraft(sdd.EntryDraft{Kind: "gap", Layer: "tactical", Confidence: "high", Body: "Required completion belongs before the operation's successful outcome."})
+	draft := f.identifiedDraft(sdd.EntryDraft{Kind: "gap", Layer: "tactical", Confidence: "high", Body: "# Draft fixture entry\n\nRequired completion belongs before the operation's successful outcome."})
 	if _, err := f.app.CreateEntry(t.Context(), f.identity, "example", f.binding, draft); err == nil {
 		t.Fatal("failed required finalizer reported success")
 	}
@@ -73,7 +73,7 @@ func TestPreflightEntryReturnsFindingsWithoutPublishing(t *testing.T) {
 		}
 		return llm.Result{Text: `{"findings":[{"severity":"high","category":"test-blocker","observation":"Revise the draft."}]}`}, nil
 	})})
-	draft := sdd.EntryDraft{Kind: "gap", Layer: "tactical", Confidence: "high", Body: "Preflight checks a draft without publishing it."}
+	draft := sdd.EntryDraft{Kind: "gap", Layer: "tactical", Confidence: "high", Body: "# Draft fixture entry\n\nPreflight checks a draft without publishing it."}
 	result, err := f.app.PreflightEntry(t.Context(), f.identity, "example", f.binding, draft)
 	if err != nil || result.Target.Branch != "main" || len(result.Findings) == 0 {
 		t.Fatalf("preflight = %+v, %v", result, err)
@@ -102,7 +102,7 @@ func TestCaptureUsesAcquiredLanguageAndDependencies(t *testing.T) {
 	})
 	draft := f.identifiedDraft(sdd.EntryDraft{
 		Kind: "gap", Layer: "tactical", Confidence: "high",
-		Body: "Diese Beobachtung bezieht sich auf die deklarierte Abhängigkeit.",
+		Body: "# Draft fixture entry\n\nDiese Beobachtung bezieht sich auf die deklarierte Abhängigkeit.",
 		Refs: []sdd.EntryRef{{ID: "example.org/dependency:20260101-100000-s-tac-aaa", Kind: "grounded-in"}},
 	})
 	created, err := preflightAndCreateEntry(t, f.app, f.identity, f.binding, draft)

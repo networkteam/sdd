@@ -35,8 +35,8 @@ type stubRunner struct {
 
 // stubTitle is the stub runner's lowercase answer; files carry it capitalized.
 const (
-	stubTitle   = "generated title"
-	storedTitle = "Generated title"
+	stubTitle   = "generated stub title"
+	storedTitle = "Generated stub title"
 )
 
 func (r *stubRunner) Run(_ context.Context, request llm.Request) (llm.Result, error) {
@@ -207,7 +207,7 @@ func TestSummarize_ExplicitCommitFailureNamesTheUncommittedFile(t *testing.T) {
 	h := handlers.New(handlers.Options{
 		GraphDir: graphDir, Reader: &graphReader{}, Committer: &recordingCommitter{err: errors.New("signing timed out")},
 	})
-	title := "Hand title"
+	title := "Hand-written fixture title"
 	args := commitArgs(t, h.Summarize(context.Background(), &command.SummarizeCmd{EntryIDs: []string{titledEntry}, ExplicitTitle: &title}))
 	want := []string{"commit", "-m", "sdd: summarize " + titledEntry + " (manual)", "--", entryPath(t, graphDir, titledEntry)}
 	if !slices.Equal(args, want) {
@@ -220,10 +220,11 @@ func TestSummarize_NamedOnlyKeepsTheOtherField(t *testing.T) {
 		name                   string
 		only                   model.DescriptionFields
 		purpose                llm.Purpose
+		wantCalls              int
 		wantTitle, wantSummary string
 	}{
-		{name: "title", only: model.DescriptionFields{Title: true}, purpose: llm.PurposeTitle, wantTitle: storedTitle, wantSummary: "Kept summary."},
-		{name: "summary", only: model.DescriptionFields{Summary: true}, purpose: llm.PurposeSummarize, wantTitle: "Kept title", wantSummary: "GENERATED"},
+		{name: "a stored title is never regenerated", only: model.DescriptionFields{Title: true}, purpose: llm.PurposeTitle, wantTitle: "Kept title", wantSummary: "Kept summary."},
+		{name: "summary", only: model.DescriptionFields{Summary: true}, purpose: llm.PurposeSummarize, wantCalls: 1, wantTitle: "Kept title", wantSummary: "GENERATED"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -234,8 +235,8 @@ func TestSummarize_NamedOnlyKeepsTheOtherField(t *testing.T) {
 			if err := h.Summarize(context.Background(), &command.SummarizeCmd{EntryIDs: []string{titledEntry}, Only: tc.only}); err != nil {
 				t.Fatalf("Summarize: %v", err)
 			}
-			if runner.callCount() != 1 || runner.purposeCount(tc.purpose) != 1 {
-				t.Errorf("one call of the expected purpose should run, got %v", runner.byUse)
+			if runner.callCount() != tc.wantCalls || runner.purposeCount(tc.purpose) != tc.wantCalls {
+				t.Errorf("only a call of the expected purpose should run, got %v", runner.byUse)
 			}
 			entry, err := model.ParseEntry(titledEntry+".md", readEntryFile(t, graphDir, titledEntry))
 			if err != nil {
@@ -284,9 +285,9 @@ func TestSummarize_AllOnlyFillsTheNamedField(t *testing.T) {
 			summarizedEntry: {"", "Existing summary."}, emptyEntry: {"", "GENERATED"},
 			titledUnsummarized: {"Hand title", "GENERATED"}, titledEntry: {"Kept title", "Kept summary."},
 		}},
-		{name: "forced titles", force: true, only: model.DescriptionFields{Title: true}, want: map[string]fields{
+		{name: "forced titles keep the stored ones", force: true, only: model.DescriptionFields{Title: true}, want: map[string]fields{
 			summarizedEntry: {storedTitle, "Existing summary."}, emptyEntry: {storedTitle, ""},
-			titledUnsummarized: {storedTitle, ""}, titledEntry: {storedTitle, "Kept summary."},
+			titledUnsummarized: {"Hand title", ""}, titledEntry: {"Kept title", "Kept summary."},
 		}},
 	}
 	for _, tc := range cases {

@@ -299,7 +299,7 @@ func showFromSnapshot(runtime *ProjectRuntime, snapshot *Snapshot, request ShowR
 		return ShowResult{}, err
 	}
 	var rendered bytes.Buffer
-	presenters.RenderShow(&rendered, showResult, presenters.ShowOptions{})
+	presenters.RenderShow(&rendered, showResult, presenters.ShowOptions{OmitHeadedTitle: true})
 	show := ShowResult{Project: runtime.options.Project, Entries: strings.TrimRight(rendered.String(), "\n")}
 	for _, group := range showResult.Groups {
 		if group.Primary != nil {

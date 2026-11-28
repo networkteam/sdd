@@ -251,7 +251,7 @@ func TestBuildRejectsNonFact(t *testing.T) {
 
 func TestBuildRejectsInvalidFactIndexEnrollment(t *testing.T) {
 	frontmatter := "type: signal\nlayer: process\nkind: fact\ntopics: [cli/view]\nindex: {title: Reference, topic: agent/ux}\n"
-	_, err := build("20260101-000000-s-prc-idx", frontmatter, "body")
+	_, err := build("20260101-000000-s-prc-idx", frontmatter, "# Reference fact enrollment\n\nbody")
 	if err == nil || !strings.Contains(err.Error(), "must also appear in topics") {
 		t.Fatalf("build error = %v", err)
 	}

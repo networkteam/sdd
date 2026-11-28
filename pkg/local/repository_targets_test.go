@@ -29,7 +29,7 @@ func TestRepositoryTargetPublishesCaptureThroughOneCommit(t *testing.T) {
 	}))
 	const entryID = "20260914-020000-s-tac-cap"
 	draft := sdd.EntryDraft{
-		Kind: "gap", Layer: "tactical", Confidence: "high", Body: "Local capture is committed once.",
+		Kind: "gap", Layer: "tactical", Confidence: "high", Body: "# Local capture commit\n\nLocal capture is committed once.",
 		EntryID: entryID, Publication: sdd.PublicationKey{Session: binding.SessionID, Sequence: 1, Discriminator: "new-entry"},
 	}
 
@@ -50,7 +50,7 @@ func TestRepositoryTargetPublishesCaptureThroughOneCommit(t *testing.T) {
 	if !strings.Contains(message, "SDD-Mutation: "+draft.Publication.String()) || strings.Contains(message, string(binding.SessionID)) {
 		t.Fatalf("publication commit = %q; want the opaque publication ID without the session handle", message)
 	}
-	if subject := repo.git("log", "-1", "--format=%s"); subject != "sdd: signal tactical Rendered title 1" {
+	if subject := repo.git("log", "-1", "--format=%s"); subject != "sdd: signal tactical Local capture commit" {
 		t.Errorf("a capture committed on retry should name the published title, got %q", subject)
 	}
 	if !strings.Contains(message, "\nEntry: "+entryID+"\n") {
@@ -81,11 +81,11 @@ func TestRepositoryTargetCommitNamesTheCapture(t *testing.T) {
 	repo.write(".sdd/config.yaml", "repo_id: example\ngraph_dir: .sdd/graph\ndefault_branch: main\n")
 	repo.write("global-config.yaml", "")
 	application, identity, binding := repo.captureApplication(t, pkgllm.RunnerFunc(func(context.Context, pkgllm.Request) (pkgllm.Result, error) {
-		return pkgllm.Result{Text: `{"title": "Capture commit subjects", "summary": "Rendered summary."}`}, nil
+		return pkgllm.Result{Text: `{"summary": "Rendered summary."}`}, nil
 	}))
 	draft := sdd.EntryDraft{
 		Kind: "directive", Layer: "process", Confidence: "high", Intent: "pending",
-		Body:    "Every capture commit names its entry.",
+		Body:    "# Capture commit subjects\n\nEvery capture commit names its entry.",
 		EntryID: "20260914-020001-d-prc-cap", Publication: sdd.PublicationKey{Session: binding.SessionID, Sequence: 1, Discriminator: "new-entry"},
 	}
 	if _, err := application.CreateEntry(t.Context(), identity, "example", binding, draft); err != nil {

@@ -44,7 +44,7 @@ func TestInterleavedCapturesBothLand(t *testing.T) {
 	for i := range bindings {
 		go func(n int) {
 			draft := identifiedCaptureDraft(bindings[n], uint64(n+1), sdd.EntryDraft{
-				Kind: "gap", Layer: "tactical", Body: fmt.Sprintf("Interleaved capture body %d.", n), Confidence: "high",
+				Kind: "gap", Layer: "tactical", Body: fmt.Sprintf("# Draft fixture entry\n\nInterleaved capture body %d.", n), Confidence: "high",
 			})
 			created, err := preflightAndCreateEntry(t, f.app, f.identity, bindings[n], draft)
 			results <- outcome{id: created.EntryID, err: err}

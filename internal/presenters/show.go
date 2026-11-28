@@ -26,6 +26,10 @@ type ShowOptions struct {
 	// (terminal columns). Zero falls back to a sensible default. Ignored by
 	// the plain renderer, which never reflows the body.
 	Width int
+	// OmitHeadedTitle leaves the envelope's title out when the body opens
+	// with a title heading, which names the entry there; agent-facing show
+	// sets it so the title is not read twice.
+	OmitHeadedTitle bool
 }
 
 // RenderShow writes the plain-markdown show output for a ShowResult. Each group
@@ -163,6 +167,9 @@ func writeEnvelope(w io.Writer, g query.ShowGroup, opts ShowOptions) {
 	}
 	if opts.WithSummary {
 		env.Summary = e.Summary
+	}
+	if _, _, headed := model.BodyTitle(e.Content); headed && opts.OmitHeadedTitle {
+		env.Title = ""
 	}
 
 	data, _ := yaml.Marshal(&env)

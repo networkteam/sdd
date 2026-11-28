@@ -152,15 +152,11 @@ func (a *Application) CreateEntry(ctx context.Context, identity RequestIdentity,
 		if draft.SkipPreflight {
 			entry.Preflight = "skipped"
 		}
-		titles, err := effective.similarTitles(ctx, snapshot, readRuntime.options.Graph, entry)
+		described, err := llmops.Describe(ctx, effective.options.LLM, entry, snapshot.graph, effective.options.Language, false, nil)
 		if err != nil {
 			return result, fmt.Errorf("generating summary: %w", err)
 		}
-		described, err := llmops.Describe(ctx, effective.options.LLM, entry, snapshot.graph, effective.options.Language, false, titles)
-		if err != nil {
-			return result, fmt.Errorf("generating summary: %w", err)
-		}
-		entry.Summary, entry.Title = described.Summary, described.Title
+		entry.Summary = described.Summary
 		logicalPath, err := model.IDToRelPath(draft.EntryID)
 		if err != nil {
 			return result, err
@@ -305,6 +301,7 @@ func (a *Application) prepareCaptureEntry(ctx context.Context, identity RequestI
 	if len(findings) > 0 {
 		return nil, nil, nil, captureValidationError(findings)
 	}
+	validated.MirrorHeadingTitle()
 	return validated, snapshot, attachments, nil
 }
 

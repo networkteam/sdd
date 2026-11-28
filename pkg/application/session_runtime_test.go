@@ -105,7 +105,7 @@ func TestCreateEntryResolvesConcreteDefaultWithoutCWDAndReleasesAroundLLM(t *tes
 	binding := openBinding(t, sessions, identity.Subject, "create-default")
 	t.Chdir(t.TempDir())
 	draft := identifiedCaptureDraft(binding, 1, sdd.EntryDraft{
-		Kind: "fact", Layer: "tactical", Body: "Concrete target resolution must remain independent of the process working directory.", Confidence: "high",
+		Kind: "fact", Layer: "tactical", Body: "# Draft fixture entry\n\nConcrete target resolution must remain independent of the process working directory.", Confidence: "high",
 		Topics: []string{"implementation/engine"}, Index: &sdd.FactIndex{Title: "Concrete target resolution", Topic: "implementation/engine"},
 	})
 	created, err := preflightAndCreateEntry(t, application, identity, binding, draft)

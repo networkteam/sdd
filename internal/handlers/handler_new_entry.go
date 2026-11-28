@@ -55,13 +55,6 @@ func (h *Handler) NewEntry(ctx context.Context, cmd *command.NewEntryCmd) (retEr
 	if err := cmd.Validate(); err != nil {
 		return fmt.Errorf("invalid command: %w", err)
 	}
-	var title string
-	if cmd.Title != nil {
-		var err error
-		if title, err = model.ParseTitle(*cmd.Title); err != nil {
-			return fmt.Errorf("--title: %w", err)
-		}
-	}
 
 	// Build the entry in-memory.
 	suffix, err := model.RandomSuffix(3)
@@ -113,6 +106,7 @@ func (h *Handler) NewEntry(ctx context.Context, cmd *command.NewEntryCmd) (retEr
 		return fmt.Errorf("validation failed: %d issue(s)", len(findings))
 	}
 	entry = validated
+	entry.MirrorHeadingTitle()
 
 	// Pre-flight and summary are independent LLM calls. Run them
 	// concurrently via errgroup to save 30-60s of wall time per entry.
@@ -143,14 +137,11 @@ func (h *Handler) NewEntry(ctx context.Context, cmd *command.NewEntryCmd) (retEr
 	var described *llmops.DescriptionResult
 	var describeErr error
 
-	// A caller-supplied summary is taken verbatim; only a missing title still
-	// costs a call.
-	if !cmd.DryRun && h.llmRunner != nil && (cmd.Summary == "" || title == "") {
-		supplied := *entry
-		supplied.Summary = cmd.Summary
-		supplied.Title = title
+	// A caller-supplied summary is taken verbatim and costs no call; the title
+	// is the body's heading, never generated.
+	if !cmd.DryRun && h.llmRunner != nil && cmd.Summary == "" {
 		g.Go(func() error {
-			result, err := h.describeNew(gctx, &supplied, graph)
+			result, err := llmops.Describe(gctx, h.llmRunner, entry, graph, h.language, false, nil)
 			if err != nil {
 				// Not a group error: the entry is still written, then the
 				// failure surfaces like a failed commit.
@@ -192,17 +183,11 @@ func (h *Handler) NewEntry(ctx context.Context, cmd *command.NewEntryCmd) (retEr
 		return nil
 	}
 
-	// Apply the caller-supplied summary and title, or the ones from the
-	// concurrent generation goroutine.
+	// Apply the caller-supplied summary, or the one from the concurrent
+	// generation goroutine.
 	entry.Summary = cmd.Summary
-	entry.Title = title
-	if described != nil {
-		if entry.Summary == "" {
-			entry.Summary = described.Summary
-		}
-		if entry.Title == "" {
-			entry.Title = described.Title
-		}
+	if described != nil && entry.Summary == "" {
+		entry.Summary = described.Summary
 	}
 
 	// Write entry file.
@@ -268,38 +253,11 @@ func (h *Handler) NewEntry(ctx context.Context, cmd *command.NewEntryCmd) (retEr
 	return summaryFailure(entry, describeErr)
 }
 
-// summaryFailure names the written entry whose summary or title generation
-// failed, what it lacks and the command that fills it while keeping what the
-// caller supplied. Nil when generation succeeded.
+// summaryFailure names the written entry whose summary generation failed and
+// the command that fills it. Nil when generation succeeded.
 func summaryFailure(entry *model.Entry, err error) error {
 	if err == nil {
 		return nil
 	}
-	missing, only := "summary or title", ""
-	switch {
-	case entry.Summary != "":
-		missing, only = "title", " --only=title"
-	case entry.Title != "":
-		missing, only = "summary", " --only=summary"
-	}
-	return model.IncompleteWrite(fmt.Errorf("entry %s is written without a generated %s (run sdd summarize %s%s to fill it): summarizing: %w", entry.ID, missing, entry.ID, only, err))
-}
-
-// describeNew writes the new entry's description, its title kept apart from
-// those of the entries nearest its body. A failed search fails the
-// description as a failed call does.
-func (h *Handler) describeNew(ctx context.Context, entry *model.Entry, graph *model.Graph) (llmops.DescriptionResult, error) {
-	finder, err := h.openTitleSearch(ctx, graph)
-	if err != nil {
-		return llmops.DescriptionResult{}, err
-	}
-	search, err := embedSimilarTitles(ctx, finder, entry)
-	if err != nil {
-		return llmops.DescriptionResult{}, err
-	}
-	titles, err := similarTitles(ctx, finder, entry.ID, search)
-	if err != nil {
-		return llmops.DescriptionResult{}, err
-	}
-	return llmops.Describe(ctx, h.llmRunner, entry, graph, h.language, false, titles)
+	return model.IncompleteWrite(fmt.Errorf("entry %s is written without a generated summary (run sdd summarize %s to fill it): summarizing: %w", entry.ID, entry.ID, err))
 }

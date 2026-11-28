@@ -429,6 +429,10 @@ func (c *EntryConstruction) Validate(g *Graph) []Finding {
 		}
 	}
 
+	if err := CheckBodyTitle(c.Body); err != nil {
+		addWriteOnly("content", "", err.Error())
+	}
+
 	if c.isKind(TypeSignal, KindAnnotation) {
 		findings = append(findings, c.validateAnnotation()...)
 	}

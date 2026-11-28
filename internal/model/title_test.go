@@ -2,6 +2,7 @@ package model_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -42,6 +43,9 @@ func TestListingTitle(t *testing.T) {
 	}{
 		{name: "the title names a titled entry", entry: model.Entry{Title: "Daemon project removal", Summary: "The daemon project goes. It was unused."}, want: "Daemon project removal"},
 		{name: "an untitled entry falls back to its first summary sentence", entry: model.Entry{Summary: "The daemon project goes. It was unused."}, want: "The daemon project goes."},
+		{name: "the title heading names an entry without a frontmatter title", entry: model.Entry{Summary: "The daemon project goes.", Content: "# Daemon project removal\n\nThe daemon project goes."}, want: "Daemon project removal"},
+		{name: "the frontmatter title wins over the title heading", entry: model.Entry{Title: "Generated daemon title", Content: "# Daemon project removal\n\nThe daemon project goes."}, want: "Generated daemon title"},
+		{name: "an untitled body falls back past its title heading", entry: model.Entry{Content: "#\n\nThe daemon project goes. It was unused."}, want: "The daemon project goes."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -62,6 +66,11 @@ func TestCaptureCommitMessage(t *testing.T) {
 			name:  "the title names a titled entry and the body its ID",
 			entry: model.Entry{ID: "20260914-020000-s-tac-cap", Type: model.TypeSignal, Layer: model.LayerTactical, Title: "Daemon project removal", Content: "The daemon project goes."},
 			want:  "sdd: signal tactical Daemon project removal\n\nEntry: 20260914-020000-s-tac-cap",
+		},
+		{
+			name:  "the title heading names an entry without a frontmatter title",
+			entry: model.Entry{ID: "20260914-020002-s-tac-cap", Type: model.TypeSignal, Layer: model.LayerTactical, Content: "# Daemon project removal\n\nThe daemon project goes."},
+			want:  "sdd: signal tactical Daemon project removal\n\nEntry: 20260914-020002-s-tac-cap",
 		},
 		{
 			name:  "an untitled entry falls back to its opening content",
@@ -131,7 +140,9 @@ func TestParseTitle(t *testing.T) {
 		given, want string
 		wantErr     error
 	}{
-		{given: ` “daemon removal”. `, want: "Daemon removal"},
+		{given: ` “daemon project removal”. `, want: "Daemon project removal"},
+		{given: "daemon removal", wantErr: model.ErrTitleWords},
+		{given: "3d printing setup", wantErr: model.ErrTitleOpening},
 		{given: "...", wantErr: model.ErrEmptyTitle},
 		{given: "  ", wantErr: model.ErrEmptyTitle},
 		{given: `""`, wantErr: model.ErrEmptyTitle},
@@ -149,23 +160,158 @@ func TestParseTitle(t *testing.T) {
 
 func TestCheckTitle(t *testing.T) {
 	cases := []struct {
+		name    string
 		title   string
-		refused bool
+		refused []error
 	}{
-		{title: "Daemon project removal"},
-		{title: "Daemon\nremoval", refused: true},
-		{title: "Daemon\r\nremoval", refused: true},
-		{title: "Daemon\rremoval", refused: true},
-		{title: "Daemon\u2028removal", refused: true},
-		{title: "Daemon\u2029removal", refused: true},
-		{title: "Daemon\u0085removal", refused: true},
-		{title: "Daemon\vremoval", refused: true},
-		{title: "Daemon\fremoval", refused: true},
+		{name: "a noun phrase passes", title: "Daemon project removal"},
+		{name: "an opening code span passes", title: "`sdd` info JSON output"},
+		{name: "a closing question mark passes", title: "Should the daemon go?"},
+		{name: "an apostrophe passes", title: "The team's daemon exit"},
+		{name: "a caseless opening letter passes", title: "日本 語 版"},
+		{name: "eight words pass", title: "One two three four five six seven eight"},
+		{name: "fifty characters pass", title: "Abcdefghij abcdefghij abcdefghij abcdefghij abcdef"},
+		{name: "a newline", title: "Daemon\nproject removal", refused: []error{model.ErrMultiLineTitle}},
+		{name: "a carriage return", title: "Daemon\rproject removal", refused: []error{model.ErrMultiLineTitle}},
+		{name: "a line separator", title: "Daemon\u2028project removal", refused: []error{model.ErrMultiLineTitle}},
+		{name: "a paragraph separator", title: "Daemon\u2029project removal", refused: []error{model.ErrMultiLineTitle}},
+		{name: "a next line", title: "Daemon\u0085project removal", refused: []error{model.ErrMultiLineTitle}},
+		{name: "a vertical tab", title: "Daemon\vproject removal", refused: []error{model.ErrMultiLineTitle}},
+		{name: "a form feed", title: "Daemon\fproject removal", refused: []error{model.ErrMultiLineTitle}},
+		{name: "blank", title: "  ", refused: []error{model.ErrEmptyTitle}},
+		{name: "two words", title: "Daemon removal", refused: []error{model.ErrTitleWords}},
+		{name: "nine words", title: "One two three four five six seven eight nine", refused: []error{model.ErrTitleWords}},
+		{name: "a dash is no word", title: "Daemon — removal", refused: []error{model.ErrTitleWords}},
+		{name: "fifty-one characters", title: "Abcdefghij abcdefghij abcdefghij abcdefghij abcdefg", refused: []error{model.ErrTitleLength}},
+		{name: "a lowercase opening", title: "daemon project removal", refused: []error{model.ErrTitleOpening}},
+		{name: "a digit opening", title: "3d printing setup", refused: []error{model.ErrTitleOpening}},
+		{name: "a bracket opening", title: "(Daemon) project removal", refused: []error{model.ErrTitleOpening}},
+		{name: "double quotes", title: `The "daemon" project removal`, refused: []error{model.ErrTitleQuotes}},
+		{name: "typographic quotes", title: "The „daemon“ project removal", refused: []error{model.ErrTitleQuotes}},
+		{name: "a trailing period", title: "Daemon project removal.", refused: []error{model.ErrTitleTrailer}},
+		{name: "a trailing colon", title: "Daemon project removal:", refused: []error{model.ErrTitleTrailer}},
+		{name: "a trailing dash", title: "Daemon project removal —", refused: []error{model.ErrTitleTrailer}},
+		{name: "every failure at once", title: "\"x.", refused: []error{model.ErrTitleWords, model.ErrTitleOpening, model.ErrTitleQuotes, model.ErrTitleTrailer}},
+	}
+	every := []error{model.ErrMultiLineTitle, model.ErrEmptyTitle, model.ErrTitleWords, model.ErrTitleLength, model.ErrTitleOpening, model.ErrTitleQuotes, model.ErrTitleTrailer}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := model.CheckTitle(tc.title)
+			for _, rule := range every {
+				if want := slices.Contains(tc.refused, rule); errors.Is(err, rule) != want {
+					t.Errorf("the title should fail exactly the rules it breaks, got %v", err)
+				}
+			}
+		})
+	}
+}
+
+// A code span counts as the words it holds, so wrapping a term in backticks
+// never changes a title's word count.
+func TestTitleWords(t *testing.T) {
+	cases := []struct {
+		title string
+		want  int
+	}{
+		{title: "Daemon project removal", want: 3},
+		{title: "`sdd` info JSON output", want: 4},
+		{title: "`sdd info` JSON output", want: 4},
+		{title: "Daemon — removal", want: 2},
+		{title: "Self-hosted runners", want: 2},
 	}
 	for _, tc := range cases {
 		t.Run(tc.title, func(t *testing.T) {
-			if err := model.CheckTitle(tc.title); errors.Is(err, model.ErrMultiLineTitle) != tc.refused {
-				t.Errorf("only a title spanning more than one line should be refused, got %v", err)
+			if got := model.TitleWords(tc.title); got != tc.want {
+				t.Errorf("a title should count its words, a code span by its content, got %d", got)
+			}
+		})
+	}
+}
+
+func TestBodyTitle(t *testing.T) {
+	cases := []struct {
+		name, body, title, rest string
+		ok                      bool
+	}{
+		{name: "an opening level-1 heading", body: "# Daemon project removal\n\nThe daemon goes.", title: "Daemon project removal", rest: "The daemon goes.", ok: true},
+		{name: "prose first", body: "The daemon goes.\n\n# Later heading", rest: "The daemon goes.\n\n# Later heading"},
+		{name: "a level-2 heading", body: "## Daemon project removal\n\nThe daemon goes.", rest: "## Daemon project removal\n\nThe daemon goes."},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			title, rest, ok := model.BodyTitle(tc.body)
+			if title != tc.title || rest != tc.rest || ok != tc.ok {
+				t.Errorf("only an opening level-1 heading should split off as the title, got %q, %q, %v", title, rest, ok)
+			}
+		})
+	}
+}
+
+func TestCheckBodyTitle(t *testing.T) {
+	cases := []struct {
+		name, body, failure string
+	}{
+		{name: "a valid title heading passes", body: "# Daemon project removal\n\nThe daemon goes."},
+		{name: "no heading", body: "The daemon goes.", failure: model.ErrNoBodyTitle.Error()},
+		{name: "an empty heading", body: "#\n\nThe daemon goes.", failure: model.ErrEmptyTitle.Error()},
+		{name: "a heading breaking the title rule", body: "# Daemon removal\n\nThe daemon goes.", failure: model.ErrTitleWords.Error()},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := model.CheckBodyTitle(tc.body)
+			if tc.failure == "" {
+				if err != nil {
+					t.Errorf("a valid title heading should pass, got %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), model.BodyTitleRule) || !strings.Contains(err.Error(), tc.failure) {
+				t.Errorf("the refusal should name the title heading rule and what failed, got %v", err)
+			}
+		})
+	}
+}
+
+func TestMirrorHeadingTitle(t *testing.T) {
+	cases := []struct {
+		name  string
+		entry model.Entry
+		want  string
+	}{
+		{name: "the heading becomes the frontmatter title", entry: model.Entry{Content: "# Daemon project removal\n\nThe daemon goes."}, want: "Daemon project removal"},
+		{name: "a body without a heading keeps its title", entry: model.Entry{Title: "Stored daemon title", Content: "The daemon goes."}, want: "Stored daemon title"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.entry.MirrorHeadingTitle()
+			if tc.entry.Title != tc.want {
+				t.Errorf("the title heading should be mirrored into the frontmatter title, got %q", tc.entry.Title)
+			}
+		})
+	}
+}
+
+func TestTitleHeadingWarnings(t *testing.T) {
+	cases := []struct {
+		name   string
+		entry  model.Entry
+		fields []string
+	}{
+		{name: "an old entry without a heading is clean", entry: model.Entry{Title: "Generated daemon title", Content: "The daemon goes."}},
+		{name: "a mirrored heading is clean", entry: model.Entry{Title: "Daemon project removal", Content: "# Daemon project removal\n\nThe daemon goes."}},
+		{name: "a heading without a frontmatter title is clean", entry: model.Entry{Content: "# Daemon project removal\n\nThe daemon goes."}},
+		{name: "a differing frontmatter title is flagged", entry: model.Entry{Title: "Generated daemon title", Content: "# Daemon project removal\n\nThe daemon goes."}, fields: []string{"title"}},
+		{name: "a heading breaking the title rule is flagged", entry: model.Entry{Content: "# daemon removal.\n\nThe daemon goes."}, fields: []string{"content"}},
+		{name: "both are flagged", entry: model.Entry{Title: "Generated daemon title", Content: "# daemon removal.\n\nThe daemon goes."}, fields: []string{"content", "title"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var fields []string
+			for _, w := range tc.entry.TitleHeadingWarnings() {
+				fields = append(fields, w.Field)
+			}
+			if !slices.Equal(fields, tc.fields) {
+				t.Errorf("lint should flag exactly a bad heading and a diverging title, got %v", tc.entry.TitleHeadingWarnings())
 			}
 		})
 	}
