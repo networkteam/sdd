@@ -252,13 +252,50 @@ func (w *WorkflowSession) registerWorkflowQueries(registry *engine.Registry) err
 	}); err != nil {
 		return err
 	}
-	return registry.RegisterQuery(engine.Query{
+	if err := registry.RegisterQuery(engine.Query{
 		Doc:       engine.FuncDoc{Name: "titleRule", Doc: "The guidance every entry title follows, for an agent writing a body's title heading."},
 		ServeSafe: true,
 		Fn: func(_ *engine.Context, _ map[string]any) (any, error) {
 			return model.TitleRule, nil
 		},
+	}); err != nil {
+		return err
+	}
+	return registry.RegisterQuery(engine.Query{
+		Doc: engine.FuncDoc{
+			Name:  "nearestTitles",
+			Doc:   "The titles of the entries nearest the drafted body by meaning, one `- ` line each, for a title heading to stand apart from. Empty before a body is reported and without search by meaning.",
+			Reads: []string{"body", "refs", "closes", "supersedes"},
+		},
+		ServeSafe: true,
+		Bound:     engine.QueryBound{Part: serveview.PartText, Cap: serveview.Cap{MaxBytes: nearestTitlesMaxBytes}},
+		Fn:        w.nearestTitles,
 	})
+}
+
+// nearestTitlesMaxBytes holds model.SimilarTitleCount titles at
+// model.TitleMaxLength runes of up to four bytes, each on a `- ` line.
+const nearestTitlesMaxBytes = model.SimilarTitleCount * (model.TitleMaxLength*4 + 3)
+
+func (w *WorkflowSession) nearestTitles(ctx *engine.Context, _ map[string]any) (any, error) {
+	draft := w.draftFromStore(ctx.Store)
+	entry := &model.Entry{Content: draft.Body, Closes: draft.Closes, Supersedes: draft.Supersedes}
+	for _, ref := range draft.Refs {
+		entry.Refs = append(entry.Refs, model.Ref{ID: ref.ID, Kind: model.RefKind(ref.Kind)})
+	}
+	view, err := w.graphs.viewFor(ctx.Store)
+	if err != nil {
+		return nil, err
+	}
+	titles, err := view.runtime.similarTitles(w.ctx, view.snapshot, view.runtime.options.Graph, entry)
+	if err != nil {
+		return nil, fmt.Errorf("nearestTitles: %w", err)
+	}
+	lines := make([]string, 0, len(titles))
+	for _, title := range titles {
+		lines = append(lines, "- "+title)
+	}
+	return strings.Join(lines, "\n"), nil
 }
 
 func (w *WorkflowSession) registerWorkflowWrites(registry *engine.Registry) error {

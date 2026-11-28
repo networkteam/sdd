@@ -88,13 +88,13 @@ func TestRenderWritingGuidePrompt_SystemByteStableAcrossDrafts(t *testing.T) {
 	b := &model.Entry{Type: model.TypeDecision, Kind: model.KindDirective, Layer: model.LayerProcess, Intent: model.IntentGuiding, Content: "A different body entirely.",
 		Refs: []model.Ref{{ID: "20260601-120000-d-tac-ref", Kind: model.RefKind("refines"), Desc: "target"}}}
 
-	reqA, err := renderWritingGuidePrompt(a, nil, testReferenceFacts(""))
+	reqA, err := renderWritingGuidePrompt(a, nil, nil, testReferenceFacts(""))
 	if err != nil {
 		t.Fatal(err)
 	}
 	reqB, err := renderWritingGuidePrompt(b, []model.ClosureTarget{
 		{Relation: "closes", ID: "20260601-120000-d-tac-old", Type: model.TypeDecision, Kind: model.KindDirective, Summary: "The commitment this draft retires."},
-	}, testReferenceFacts(""))
+	}, []string{"Daemon shutdown order"}, testReferenceFacts(""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestRenderWritingGuidePrompt_SystemByteStableAcrossDrafts(t *testing.T) {
 func TestRenderWritingGuidePrompt_ReferenceFacts(t *testing.T) {
 	done := &model.Entry{Type: model.TypeSignal, Kind: model.KindDone, Layer: model.LayerTactical, Content: "Draft done body."}
 
-	req, err := renderWritingGuidePrompt(done, nil, testReferenceFacts("20260812-170000-s-prc-dnk"))
+	req, err := renderWritingGuidePrompt(done, nil, nil, testReferenceFacts("20260812-170000-s-prc-dnk"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestRenderWritingGuidePrompt_ReferenceFacts(t *testing.T) {
 	}
 
 	gap := &model.Entry{Type: model.TypeSignal, Kind: model.KindGap, Layer: model.LayerTactical, Content: "Draft gap body."}
-	reqGap, err := renderWritingGuidePrompt(gap, nil, testReferenceFacts(""))
+	reqGap, err := renderWritingGuidePrompt(gap, nil, nil, testReferenceFacts(""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,10 +169,10 @@ func TestRenderWritingGuidePrompt_ReferenceFacts(t *testing.T) {
 		t.Error("a kind without an authoring fact must not carry the kind-fact section")
 	}
 
-	if _, err := renderWritingGuidePrompt(done, nil, testReferenceFacts("20260101-000000-s-prc-mis")); err == nil {
+	if _, err := renderWritingGuidePrompt(done, nil, nil, testReferenceFacts("20260101-000000-s-prc-mis")); err == nil {
 		t.Error("a configured kind fact that does not resolve must fail loud")
 	}
-	if _, err := renderWritingGuidePrompt(done, nil, ReferenceFacts{}); err == nil {
+	if _, err := renderWritingGuidePrompt(done, nil, nil, ReferenceFacts{}); err == nil {
 		t.Error("a missing fact source must fail loud")
 	}
 }
@@ -181,7 +181,7 @@ func TestRenderWritingGuidePrompt_ReferenceFacts(t *testing.T) {
 // verbatim, and the form axis states what a title must be.
 func TestRenderWritingGuidePrompt_JudgesTheTitleHeading(t *testing.T) {
 	draft := &model.Entry{Type: model.TypeSignal, Kind: model.KindGap, Layer: model.LayerTactical, Content: "# Daemon project removal\n\nThe daemon project goes."}
-	req, err := renderWritingGuidePrompt(draft, nil, testReferenceFacts(""))
+	req, err := renderWritingGuidePrompt(draft, nil, nil, testReferenceFacts(""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,5 +191,26 @@ func TestRenderWritingGuidePrompt_JudgesTheTitleHeading(t *testing.T) {
 	}
 	if !strings.Contains(req.UserPrompt, "\n# Daemon project removal\n") {
 		t.Errorf("the draft should reach the guide with its title heading as written:\n%s", req.UserPrompt)
+	}
+	if strings.Contains(req.UserPrompt, "## Titles of the nearest entries") {
+		t.Errorf("a draft without nearest titles should carry no list of them:\n%s", req.UserPrompt)
+	}
+}
+
+// The guide is told to keep the title apart from the nearest entries' titles,
+// which reach it listed before the draft.
+func TestRenderWritingGuidePrompt_ListsTheNearestTitles(t *testing.T) {
+	draft := &model.Entry{Type: model.TypeSignal, Kind: model.KindGap, Layer: model.LayerTactical, Content: "# Daemon project removal\n\nThe daemon project goes."}
+	nearest := []string{"Daemon shutdown order", "`sdd` daemon restart"}
+	req, err := renderWritingGuidePrompt(draft, nil, nearest, testReferenceFacts(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(req.SystemPrompt, "a reader scanning a list can tell the title apart from each of them: it repeats none and is mistakable for none.") {
+		t.Errorf("the form axis should ask whether the title stands apart from the nearest titles:\n%s", req.SystemPrompt)
+	}
+	list := "## Titles of the nearest entries\n\nThe entries nearest the draft by meaning carry these titles; judge on the `form` axis whether the draft's title can be told apart from them.\n\n- Daemon shutdown order\n- `sdd` daemon restart\n\n## Draft entry"
+	if !strings.Contains(req.UserPrompt, list) {
+		t.Errorf("the nearest titles should be listed before the draft:\n%s", req.UserPrompt)
 	}
 }

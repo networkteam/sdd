@@ -21,6 +21,7 @@ import (
 	"github.com/networkteam/sdd/internal/model"
 	sdd "github.com/networkteam/sdd/pkg/application"
 	"github.com/networkteam/sdd/pkg/llm"
+	"github.com/networkteam/sdd/pkg/llm/embed"
 	localadapter "github.com/networkteam/sdd/pkg/local"
 )
 
@@ -153,6 +154,8 @@ type config struct {
 	entries     []*model.Entry
 	branchDirs  map[string]string
 	finalizers  []sdd.MutationFinalizer
+	embedder    embed.Embedder
+	searchIndex sdd.SearchIndexStore
 }
 
 // Option configures NewWorld.
@@ -169,6 +172,11 @@ func WithEntries(entries ...*model.Entry) Option {
 
 // WithParticipant sets the resolved participant (default Christopher).
 func WithParticipant(name string) Option { return func(c *config) { c.participant = name } }
+
+// WithSearch sets up search by meaning over the embedder and index.
+func WithSearch(embedder embed.Embedder, index sdd.SearchIndexStore) Option {
+	return func(c *config) { c.embedder, c.searchIndex = embedder, index }
+}
 
 // WithFinalizers configures required completion after publication.
 func WithFinalizers(finalizers ...sdd.MutationFinalizer) Option {
@@ -322,6 +330,7 @@ func NewWorld(t *testing.T, opts ...Option) *World {
 	options := sdd.ProjectRuntimeOptions{
 		Project: sdd.ProjectRef{ID: "proctest"}, DefaultBranch: "main",
 		Graph: graph, LLM: script, Finalizers: cfg.finalizers,
+		Embedder: cfg.embedder, SearchIndex: cfg.searchIndex,
 	}
 	var dropped map[string]bool
 	if len(cfg.branchDirs) > 0 {

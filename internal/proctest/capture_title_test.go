@@ -1,6 +1,9 @@
 package proctest_test
 
 import (
+	"context"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -8,6 +11,8 @@ import (
 	"github.com/networkteam/sdd/internal/proctest"
 	sdd "github.com/networkteam/sdd/pkg/application"
 	"github.com/networkteam/sdd/pkg/llm"
+	"github.com/networkteam/sdd/pkg/llm/embed"
+	localadapter "github.com/networkteam/sdd/pkg/local"
 )
 
 // A capture's title is the body's title heading: assemble serves the title
@@ -58,6 +63,116 @@ func TestCapture_TitleHeadingIsTheTitle(t *testing.T) {
 	}
 	if _, err := session.AnswerErr(t, instance, "verifySummary", "drifted", map[string]any{"correctedTitle": "Corrected fixture title"}, ""); err == nil {
 		t.Error("the summary check should take no title correction")
+	}
+}
+
+// Assemble refuses a title heading repeating another entry's title, its
+// frontmatter title or, without one, its heading, naming that entry and its
+// title.
+func TestCapture_AssembleRefusesARepeatedTitle(t *testing.T) {
+	titled := &model.Entry{ID: "20260601-140000-s-tac-ttl", Type: model.TypeSignal, Kind: model.KindGap, Layer: model.LayerTactical, Title: "Daemon shutdown order", Summary: "A titled gap.", Content: "A titled gap."}
+	headed := &model.Entry{ID: "20260601-150000-s-tac-hdd", Type: model.TypeSignal, Kind: model.KindGap, Layer: model.LayerTactical, Summary: "A headed gap.", Content: "# Socket reuse on restart\n\nA headed gap."}
+	cases := []struct {
+		name, heading, clash, title string
+	}{
+		{name: "frontmatter title", heading: "Daemon Shutdown Order", clash: titled.ID, title: titled.Title},
+		{name: "title heading", heading: "socket reuse on restart", clash: headed.ID, title: "Socket reuse on restart"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			world, session := newCaptureWorld(t, "title-repeat-"+strings.ReplaceAll(tc.name, " ", "-"), proctest.WithEntries(titled, headed))
+			before := entryIDsOnDisk(t, world.GraphDir)
+			serve := session.Start(t, "capture", nil)
+			draft := captureDraft()
+			draft["body"] = "# " + tc.heading + "\n\nA tactical gap: the fixture observes something."
+			serve = session.Report(t, serve.Instance, draft)
+			proctest.RequireStep(t, serve, "assemble")
+			for _, want := range []string{model.ErrRepeatedTitle.Error(), tc.clash, `"` + tc.title + `"`} {
+				if !hasDiagnostic(serve, want) {
+					t.Errorf("the refusal should name the entry whose title the heading repeats, missing %q in %v", want, serve.Diagnostics)
+				}
+			}
+			if strings.Contains(serve.Instructions, "**Nearest titles.**") {
+				t.Errorf("no nearest titles should be served without search by meaning:\n%s", serve.Instructions)
+			}
+			if after := entryIDsOnDisk(t, world.GraphDir); len(after) != len(before) {
+				t.Error("a refused draft should write no entry")
+			}
+		})
+	}
+}
+
+// nearestIDs ranks the fixture index's hits best first: the draft's ref, an
+// untitled entry, then six titled ones.
+var nearestIDs = []string{
+	captureRefID, "20260601-160000-s-tac-unt",
+	"20260601-160001-s-tac-nb1", "20260601-160002-s-tac-nb2", "20260601-160003-s-tac-nb3",
+	"20260601-160004-s-tac-nb4", "20260601-160005-s-tac-nb5", "20260601-160006-s-tac-nb6",
+}
+
+// rankedIndex answers every nearest-neighbour query with nearestIDs.
+type rankedIndex struct {
+	sdd.SearchIndexStore
+}
+
+func (rankedIndex) Nearest(context.Context, []sdd.IndexNamespace, []float32, int) ([]sdd.ScoredChunkHit, error) {
+	hits := make([]sdd.ScoredChunkHit, 0, len(nearestIDs))
+	for i, id := range nearestIDs {
+		hits = append(hits, sdd.ScoredChunkHit{EntryID: id, ChunkID: id + "#0", Score: 1 - float64(i)/100})
+	}
+	return hits, nil
+}
+
+// neighbourEntries are the entries nearestIDs ranks after the ref.
+func neighbourEntries() []*model.Entry {
+	var entries []*model.Entry
+	for i, id := range nearestIDs[1:] {
+		entry := &model.Entry{ID: id, Type: model.TypeSignal, Kind: model.KindGap, Layer: model.LayerTactical, Summary: "A neighbour.", Content: "A neighbour."}
+		if i > 0 {
+			entry.Title = fmt.Sprintf("Neighbour title %d", i)
+		}
+		entries = append(entries, entry)
+	}
+	return entries
+}
+
+// With search by meaning, a re-served assemble lists the titles of the five
+// titled entries nearest the drafted body, the draft's refs left out, and
+// the writing guide gets the same list.
+func TestCapture_AssembleServesTheNearestTitles(t *testing.T) {
+	var embedded []string
+	embedder := embed.EmbedderFunc{Space: "fake/v1/4", Run: func(_ context.Context, req embed.Request) (embed.Result, error) {
+		embedded = append(embedded, req.Texts...)
+		vectors := make([][]float32, len(req.Texts))
+		for i := range vectors {
+			vectors[i] = []float32{1, 0, 0, 0}
+		}
+		return embed.Result{Vectors: vectors}, nil
+	}}
+	world, session := newCaptureWorld(t, "title-nearest",
+		proctest.WithEntries(neighbourEntries()...),
+		proctest.WithSearch(embedder, rankedIndex{SearchIndexStore: localadapter.NewMemorySearchIndexStore()}))
+	serve := session.Start(t, "capture", nil)
+	if strings.Contains(serve.Instructions, "**Nearest titles.**") {
+		t.Errorf("no nearest titles should be served before a body is reported:\n%s", serve.Instructions)
+	}
+	draft := captureDraft()
+	delete(draft, "widenReport")
+	serve = session.Report(t, serve.Instance, draft)
+	proctest.RequireStep(t, serve, "assemble")
+	list := "- Neighbour title 1\n- Neighbour title 2\n- Neighbour title 3\n- Neighbour title 4\n- Neighbour title 5"
+	if !strings.Contains(serve.Instructions, "The title heading must stand apart from each of them") || !strings.Contains(serve.Instructions, list) {
+		t.Errorf("assemble should list the five nearest titles for the title heading to stand apart from:\n%s", serve.Instructions)
+	}
+	if !slices.Contains(embedded, draft["body"].(string)) {
+		t.Errorf("the search should embed the drafted body, got %q", embedded)
+	}
+
+	serve = session.Report(t, serve.Instance, map[string]any{"widenReport": "searched from three angles, inspected d-tac-ref"})
+	proctest.RequireStep(t, serve, "playback")
+	guides := world.LLM.Requests(llm.PurposeWritingGuide)
+	if len(guides) != 1 || !strings.Contains(guides[0].UserPrompt, list) {
+		t.Errorf("the writing guide should get the nearest titles, got %d calls", len(guides))
 	}
 }
 
