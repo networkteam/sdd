@@ -31,7 +31,7 @@ func TestCapture_TitleHeadingIsTheTitle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Show: %v", err)
 	}
-	if strings.Contains(shown.Entries, "title: "+captureTitle) || !strings.Contains(shown.Entries, "## "+captureTitle) {
+	if strings.Contains(shown.Entries, "title: "+captureTitle) || !strings.Contains(shown.Entries, "\n# "+captureTitle+"\n") {
 		t.Errorf("agent-facing show should name the entry by its title heading alone:\n%s", shown.Entries)
 	}
 	if entry.Title != captureTitle {

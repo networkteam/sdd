@@ -394,11 +394,17 @@ func TestRenderShow_BodyHeadingDemoted(t *testing.T) {
 	// An embedded body's headings are demoted beneath the `# body` section so
 	// no embedded heading outranks its container (d-cpt-5wv).
 	e := entry("20260410-100000-s-tac-aaa",
-		withContent("# Title\n\nProse.\n\n## Section\n\nMore prose."))
+		withContent("Prose.\n\n# Section\n\nMore prose.\n\n## Subsection\n\nLast prose."))
 	g := model.NewGraph([]*model.Entry{e})
 	out := renderShow(t, g, []string{e.ID})
-	if !contains(out, "\n## Title\n") || !contains(out, "\n### Section\n") {
+	if !contains(out, "\n# body\n") || !contains(out, "\n## Section\n") || !contains(out, "\n### Subsection\n") {
 		t.Errorf("expected body headings demoted beneath # body:\n%s", out)
+	}
+	headed := entry("20260410-100001-s-tac-aab",
+		withContent("# Title heading here\n\nProse.\n\n## Section\n\nMore prose."))
+	out = renderShow(t, model.NewGraph([]*model.Entry{headed}), []string{headed.ID})
+	if !contains(out, "\n# Title heading here\n") || !contains(out, "\n## Section\n") || contains(out, "# body") {
+		t.Errorf("expected the title heading in place of # body, the headings below it beneath it:\n%s", out)
 	}
 }
 
@@ -474,8 +480,12 @@ func TestRenderShow_TitleBesideATitleHeading(t *testing.T) {
 			if strings.Contains(out, "title: Graph commit placement") != tc.wantTitle {
 				t.Errorf("the envelope should carry the title only where no heading names the entry for an agent:\n%s", out)
 			}
-			if _, _, headed := model.BodyTitle(tc.entry.Content); headed && !strings.Contains(out, "## Graph commit placement") {
-				t.Errorf("the body should keep its title heading, demoted under the body section:\n%s", out)
+			_, _, headed := model.BodyTitle(tc.entry.Content)
+			if headed && (!strings.Contains(out, "\n# Graph commit placement\n\nGraph commits follow") || strings.Contains(out, "# body")) {
+				t.Errorf("a body opening with its title heading should open with it verbatim in place of the body section:\n%s", out)
+			}
+			if !headed && !strings.Contains(out, "\n# body\n") {
+				t.Errorf("a body without a title heading should sit under the body section:\n%s", out)
 			}
 		})
 	}
