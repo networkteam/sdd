@@ -12,9 +12,9 @@ import (
 )
 
 // TitleSearchOpener opens the embedder and the search index a title call's
-// similar titles are searched with. Only a title call opens it, so a command
-// making none never reads the embedding config. A nil embedder or index means
-// none is configured or built.
+// similar titles, and a repeated-title refusal's nearest titles, are searched
+// with. Only those open it, so a command making neither never reads the
+// embedding config. A nil embedder or index means none is configured or built.
 type TitleSearchOpener interface {
 	OpenTitleSearch(ctx context.Context) (embed.Embedder, *index.Index, error)
 }
@@ -61,6 +61,37 @@ func embedSimilarTitles(ctx context.Context, finder *finders.SearchFinder, entry
 		return nil, fmt.Errorf("searching titles similar to %s: %w", entry.ID, err)
 	}
 	return &q, nil
+}
+
+// reportNearestTitles lists the titles of the entries nearest entry's body
+// beside a repeated-title refusal, for a new title heading to stand apart
+// from; a failed search is named in their place, the refusal standing either
+// way.
+func (h *Handler) reportNearestTitles(ctx context.Context, graph *model.Graph, entry *model.Entry) {
+	titles, err := h.nearestTitles(ctx, graph, entry)
+	if err != nil {
+		fmt.Fprintf(h.stderr, "nearest titles unavailable: %v\n", err)
+		return
+	}
+	if len(titles) == 0 {
+		return
+	}
+	fmt.Fprintln(h.stderr, "titles of the entries nearest the draft:")
+	for _, title := range titles {
+		fmt.Fprintf(h.stderr, "- %s\n", title)
+	}
+}
+
+func (h *Handler) nearestTitles(ctx context.Context, graph *model.Graph, entry *model.Entry) ([]string, error) {
+	finder, err := h.openTitleSearch(ctx, graph)
+	if err != nil {
+		return nil, fmt.Errorf("opening the title search: %w", err)
+	}
+	search, err := embedSimilarTitles(ctx, finder, entry)
+	if err != nil {
+		return nil, err
+	}
+	return similarTitles(ctx, finder, entry.ID, search)
 }
 
 // similarTitles runs an embedded search against the finder's graph, returning

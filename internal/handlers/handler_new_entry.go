@@ -103,6 +103,9 @@ func (h *Handler) NewEntry(ctx context.Context, cmd *command.NewEntryCmd) (retEr
 		for _, f := range findings {
 			fmt.Fprintf(h.stderr, "error: %s\n", f.Message)
 		}
+		if len(construction.RepeatedTitleFindings(graph)) > 0 {
+			h.reportNearestTitles(ctx, graph, entry)
+		}
 		return fmt.Errorf("validation failed: %d issue(s)", len(findings))
 	}
 	entry = validated

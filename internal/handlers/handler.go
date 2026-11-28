@@ -113,8 +113,8 @@ type Options struct {
 	// (config `language`, empty = English default). Summaries are written
 	// in it regardless of the source material's language.
 	Language string
-	// TitleSearch shows a title call the titles of the entries nearest the
-	// entry's body; nil leaves them out.
+	// TitleSearch shows a title call, and a repeated-title refusal, the titles
+	// of the entries nearest the entry's body; nil leaves them out.
 	TitleSearch TitleSearchOpener
 }
 
