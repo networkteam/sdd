@@ -43,33 +43,8 @@ func (gf *GraphFinder) Lint(_ query.LintQuery) (*query.LintResult, error) {
 			})
 		}
 	}
-	result.Findings = append(result.Findings, titleHeadingFindings(gf.graph)...)
 	result.Findings = append(result.Findings, gf.procedureRuntimeFindings()...)
 	return result, nil
-}
-
-// titleHeadingFindings advise on title headings written before capture
-// checked them: refusing them would break the immutable history, so a bad or
-// diverging heading is reported, not an error. Embedded base entries have no
-// file to fix.
-func titleHeadingFindings(graph *model.Graph) []query.LintFinding {
-	var findings []query.LintFinding
-	for _, e := range graph.Entries {
-		if e.Embedded {
-			continue
-		}
-		for _, w := range e.TitleHeadingWarnings() {
-			code := "title-heading"
-			if w.Field == "title" {
-				code = "title-mismatch"
-			}
-			findings = append(findings, query.LintFinding{
-				Category: "graph", Code: code, Severity: query.LintAdvisory,
-				EntryID: e.ID, Message: w.Message,
-			})
-		}
-	}
-	return findings
 }
 
 // procedureRuntimeFindings is the procedure-runtime lint provider: every
