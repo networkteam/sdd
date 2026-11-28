@@ -315,7 +315,7 @@ func TestBootstrap_DependencyOrderedRefsAcrossCaptures(t *testing.T) {
 	// log covers refsInspected.
 	session.Answer(t, bs, "materialize", "captureEntry", map[string]any{"producedIds": "captured " + actorID}, "")
 	gapID := driveBootstrapCapture(t, session, bs, map[string]any{
-		"body": "# Proctest fixture entry\n\nA gap about Ada's onboarding, referencing " + actorID + ".", "entryKind": "gap", "layer": "tactical",
+		"body": "# Ada onboarding gap entry\n\nA gap about Ada's onboarding, referencing " + actorID + ".", "entryKind": "gap", "layer": "tactical",
 		"refs":       []any{map[string]any{"id": actorID, "kind": "related"}},
 		"topics":     []any{"team/people"},
 		"confidence": "medium",

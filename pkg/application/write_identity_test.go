@@ -35,7 +35,7 @@ func TestCreateEntry_RolePassesValidationWithBoundActor(t *testing.T) {
 	}
 	draft := f.identifiedDraft(sdd.EntryDraft{
 		Kind: "role", Layer: "process", Confidence: "high",
-		Body: "# Draft fixture entry\n\nChristopher holds the strategic and conceptual calls on this project.", Actor: "Christopher",
+		Body: "# Christopher strategic role binding\n\nChristopher holds the strategic and conceptual calls on this project.", Actor: "Christopher",
 		Refs: []sdd.EntryRef{{ID: actor.EntryID, Kind: "grounded-in"}},
 	})
 	role, err := f.app.CreateEntry(t.Context(), f.identity, "example", f.binding, draft)

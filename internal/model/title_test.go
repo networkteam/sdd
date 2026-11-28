@@ -291,54 +291,94 @@ func TestMirrorHeadingTitle(t *testing.T) {
 	}
 }
 
-func TestTitleHeadingWarnings(t *testing.T) {
+// repeatTitleEntries carry a frontmatter title, a title heading alone, both
+// differing, and neither.
+var repeatTitleEntries = []*model.Entry{
+	{ID: "20260101-100000-s-tac-aaa", Title: "Daemon shutdown order", Content: "The daemon stops."},
+	{ID: "20260101-100001-s-tac-bbb", Content: "# Socket reuse on restart\n\nThe socket stays."},
+	{ID: "20260101-100002-s-tac-ccc", Title: "Generated lock title", Content: "# Lock file cleanup step\n\nThe lock goes."},
+	{ID: "20260101-100003-s-tac-ddd", Content: "An untitled body."},
+}
+
+func TestRepeatedTitle(t *testing.T) {
 	cases := []struct {
 		name   string
-		entry  model.Entry
-		fields []string
+		title  string
+		id     string
+		wantID string
 	}{
-		{name: "an old entry without a heading is clean", entry: model.Entry{Title: "Generated daemon title", Content: "The daemon goes."}},
-		{name: "a mirrored heading is clean", entry: model.Entry{Title: "Daemon project removal", Content: "# Daemon project removal\n\nThe daemon goes."}},
-		{name: "a heading without a frontmatter title is clean", entry: model.Entry{Content: "# Daemon project removal\n\nThe daemon goes."}},
-		{name: "a differing frontmatter title is flagged", entry: model.Entry{Title: "Generated daemon title", Content: "# Daemon project removal\n\nThe daemon goes."}, fields: []string{"title"}},
-		{name: "a heading breaking the title rule is flagged", entry: model.Entry{Content: "# daemon removal.\n\nThe daemon goes."}, fields: []string{"content"}},
-		{name: "both are flagged", entry: model.Entry{Title: "Generated daemon title", Content: "# daemon removal.\n\nThe daemon goes."}, fields: []string{"content", "title"}},
+		{name: "another entry's frontmatter title, in other case and spacing", title: " daemon SHUTDOWN order ", id: "20260101-100009-s-tac-new", wantID: "20260101-100000-s-tac-aaa"},
+		{name: "the title heading of an entry without a frontmatter title", title: "socket reuse on restart", id: "20260101-100009-s-tac-new", wantID: "20260101-100001-s-tac-bbb"},
+		{name: "the heading of an entry whose frontmatter title names it", title: "Lock file cleanup step", id: "20260101-100009-s-tac-new"},
+		{name: "the entry's own title", title: "Daemon shutdown order", id: "20260101-100000-s-tac-aaa"},
+		{name: "the entry's own heading", title: "Socket reuse on restart", id: "20260101-100001-s-tac-bbb"},
+		{name: "a title no entry holds", title: "Daemon stop sequence", id: "20260101-100009-s-tac-new"},
+		{name: "an empty title", title: " ", id: "20260101-100009-s-tac-new"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			var fields []string
-			for _, w := range tc.entry.TitleHeadingWarnings() {
-				fields = append(fields, w.Field)
+			var gotID string
+			if got := model.RepeatedTitle(repeatTitleEntries, tc.title, tc.id); got != nil {
+				gotID = got.ID
 			}
-			if !slices.Equal(fields, tc.fields) {
-				t.Errorf("lint should flag exactly a bad heading and a diverging title, got %v", tc.entry.TitleHeadingWarnings())
+			if gotID != tc.wantID {
+				t.Errorf("only another entry's given title should count as repeated, got %q", gotID)
 			}
 		})
 	}
 }
 
-func TestRepeatedTitle(t *testing.T) {
-	entries := []*model.Entry{
-		{ID: "20260101-100000-s-tac-aaa", Title: "Daemon shutdown order"},
-		{ID: "20260101-100001-s-tac-bbb"},
-	}
+func TestRepeatedTitleFindings(t *testing.T) {
+	graph := model.NewGraph(repeatTitleEntries)
 	cases := []struct {
-		name  string
-		title string
-		id    string
-		want  string
+		name string
+		id   string
+		body string
+		want []string
 	}{
-		{name: "another entry's title, in other case and spacing", title: " daemon SHUTDOWN order ", id: "20260101-100002-s-tac-ccc", want: "Daemon shutdown order"},
-		{name: "the entry's own title", title: "Daemon shutdown order", id: "20260101-100000-s-tac-aaa"},
-		{name: "a title no entry holds", title: "Daemon stop sequence", id: "20260101-100002-s-tac-ccc"},
+		{name: "a heading repeating a frontmatter title", body: "# Daemon Shutdown Order\n\nA new body.", want: []string{"20260101-100000-s-tac-aaa", `"Daemon shutdown order"`}},
+		{name: "a heading repeating a heading", body: "# Socket reuse on restart\n\nA new body.", want: []string{"20260101-100001-s-tac-bbb", `"Socket reuse on restart"`}},
+		{name: "the entry against itself", id: "20260101-100001-s-tac-bbb", body: "# Socket reuse on restart\n\nThe socket stays."},
+		{name: "a heading apart from every title", body: "# Daemon restart backoff\n\nA new body."},
+		{name: "a body without a heading", body: "Daemon shutdown order"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := model.RepeatedTitle(entries, tc.title, tc.id)
-			if got != tc.want || ok != (tc.want != "") {
-				t.Errorf("only another entry's title should count as repeated, got %q, %v", got, ok)
+			construction := &model.EntryConstruction{ID: tc.id, Body: tc.body}
+			findings := construction.RepeatedTitleFindings(graph)
+			if tc.want == nil {
+				if len(findings) != 0 {
+					t.Errorf("no repeat should be found, got %+v", findings)
+				}
+				return
+			}
+			if len(findings) != 1 || !findings[0].WriteOnly || !strings.Contains(findings[0].Message, model.ErrRepeatedTitle.Error()) {
+				t.Fatalf("one write-only repeat finding should be returned, got %+v", findings)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(findings[0].Message, want) {
+					t.Errorf("the finding should name the clashing entry and its title, got %q", findings[0].Message)
+				}
 			}
 		})
+	}
+}
+
+// ValidateForWrite refuses a repeated title heading; reading the same entry
+// back raises no warning for it.
+func TestValidateForWriteRefusesARepeatedTitle(t *testing.T) {
+	entry := &model.Entry{ID: "20260101-100009-s-tac-new", Type: model.TypeSignal, Kind: model.KindGap, Layer: model.LayerTactical, Confidence: "high", Content: "# Daemon shutdown order\n\nA new body."}
+	graph := model.NewGraph(repeatTitleEntries)
+	construction, _ := model.ConstructFromEntry(entry)
+	_, findings := construction.ValidateForWrite(graph)
+	if !slices.ContainsFunc(findings, func(f model.Finding) bool { return strings.Contains(f.Message, model.ErrRepeatedTitle.Error()) }) {
+		t.Errorf("the write should be refused for the repeated title, got %+v", findings)
+	}
+	model.ValidateEntry(entry, graph)
+	for _, w := range entry.Warnings {
+		if strings.Contains(w.Message, model.ErrRepeatedTitle.Error()) {
+			t.Errorf("reading the entry should raise no repeat warning, got %+v", w)
+		}
 	}
 }
 

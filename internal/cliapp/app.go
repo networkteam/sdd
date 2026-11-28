@@ -591,7 +591,7 @@ func newCmd() *cli.Command {
 		Usage:     "Create a new graph entry",
 		ArgsUsage: "<type> <layer> [description]",
 		Description: "The description is the entry's body. It opens with the entry's title as a level-1 heading, # <title>, " +
-			"which is also stored as the frontmatter title; a body without one passing the title rule is refused. " + model.TitleRule,
+			"which is also stored as the frontmatter title; a body without one passing the title rule, or whose title repeats another entry's title, is refused. " + model.TitleRule,
 		// Disable v3's slice-flag CSV-splitting at the subcommand level too —
 		// the root toggle does not propagate to subcommands in v3, and our
 		// JSON-bearing flags (--involvement, --topic) live here.

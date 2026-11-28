@@ -10,16 +10,22 @@ import (
 	"github.com/networkteam/sdd/internal/mdcompose"
 )
 
-// ListingTitle names the entry on a one-line listing: its frontmatter title,
-// else its title heading, else its first summary sentence.
+// ListingTitle names the entry on a one-line listing: its GivenTitle, else
+// its first summary sentence.
 func (e *Entry) ListingTitle() string {
-	if e.Title != "" {
-		return e.Title
-	}
-	if title := e.HeadingTitle(); title != "" {
+	if title := e.GivenTitle(); title != "" {
 		return title
 	}
 	return e.FirstSummarySentence()
+}
+
+// GivenTitle is the title the entry carries: its frontmatter title, else its
+// title heading; empty for neither.
+func (e *Entry) GivenTitle() string {
+	if e.Title != "" {
+		return e.Title
+	}
+	return e.HeadingTitle()
 }
 
 // BodyTitle splits an entry body's title heading off: the text of its opening
@@ -199,24 +205,6 @@ func CheckBodyTitle(body string) error {
 	return nil
 }
 
-// TitleHeadingWarnings reports what `sdd lint` flags about an entry's title
-// heading: one failing CheckTitle, and a frontmatter title differing from it.
-// An entry opening with no heading has none.
-func (e *Entry) TitleHeadingWarnings() []Warning {
-	heading, _, ok := BodyTitle(e.Content)
-	if !ok {
-		return nil
-	}
-	var warnings []Warning
-	if err := CheckTitle(heading); err != nil {
-		warnings = append(warnings, Warning{Field: "content", Value: heading, Message: "the title heading breaks the title rule: " + joinedMessage(err)})
-	}
-	if e.Title != "" && e.Title != heading {
-		warnings = append(warnings, Warning{Field: "title", Value: e.Title, Message: fmt.Sprintf("the frontmatter title %q differs from the title heading %q, and the frontmatter title names the entry", e.Title, heading)})
-	}
-	return warnings
-}
-
 // joinedMessage renders an errors.Join result on one line.
 func joinedMessage(err error) string {
 	return strings.ReplaceAll(err.Error(), "\n", "; ")
@@ -236,16 +224,39 @@ func ParseTitle(given string) (string, error) {
 // a title call is shown, so the title it writes stands apart from them.
 const SimilarTitleCount = 5
 
-// RepeatedTitle returns the title of an entry other than id that title
-// repeats, compared trimmed and case-insensitively.
-func RepeatedTitle(entries []*Entry, title, id string) (string, bool) {
+// RepeatedTitle returns the entry other than id whose GivenTitle title
+// repeats, compared trimmed and case-insensitively; nil for none.
+func RepeatedTitle(entries []*Entry, title, id string) *Entry {
 	title = strings.TrimSpace(title)
+	if title == "" {
+		return nil
+	}
 	for _, e := range entries {
-		if e.ID != id && e.Title != "" && strings.EqualFold(strings.TrimSpace(e.Title), title) {
-			return e.Title, true
+		if e.ID != id && strings.EqualFold(strings.TrimSpace(e.GivenTitle()), title) {
+			return e
 		}
 	}
-	return "", false
+	return nil
+}
+
+// ErrRepeatedTitle refuses a new entry's title heading repeating another
+// entry's title: a title names one entry apart from every other.
+var ErrRepeatedTitle = errors.New("the title heading repeats another entry's title")
+
+// RepeatedTitleFindings refuses a body whose title heading repeats the title
+// of an entry in g other than the construction itself, naming that entry and
+// its title. It stays out of Validate, whose read path would compare every
+// entry with every other for a finding it waives.
+func (c *EntryConstruction) RepeatedTitleFindings(g *Graph) []Finding {
+	title, _, ok := BodyTitle(c.Body)
+	if !ok || g == nil {
+		return nil
+	}
+	other := RepeatedTitle(g.Entries, title, c.ID)
+	if other == nil {
+		return nil
+	}
+	return []Finding{{Field: "content", Value: title, Message: fmt.Sprintf("%s: %s is titled %q", ErrRepeatedTitle, other.ID, other.GivenTitle()), WriteOnly: true}}
 }
 
 // DescriptionFields names the fields of an entry's description a summarize

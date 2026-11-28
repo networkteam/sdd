@@ -14,7 +14,7 @@ func TestCreateEntry_FocusPersistsInvolvementActorsAndWhen(t *testing.T) {
 
 	draft := f.identifiedDraft(sdd.EntryDraft{
 		Kind: "focus", Layer: "tactical", Confidence: "high",
-		Body:        "# Draft fixture entry\n\nAdvance the target directive this cycle — the current focus.",
+		Body:        "# Target directive focus cycle\n\nAdvance the target directive this cycle — the current focus.",
 		FocusActors: []string{"Christopher"},
 		FocusWhen:   &model.FocusWhen{From: "2026-01-01", To: "2026-03-01"},
 		Involvement: []model.Involvement{{
@@ -59,7 +59,7 @@ func TestCreateEntry_FocusPreservesActorsSetDistinction(t *testing.T) {
 
 	draft := f.identifiedDraft(sdd.EntryDraft{
 		Kind: "focus", Layer: "tactical", Confidence: "high",
-		Body: "# Draft fixture entry\n\nA focus spanning two targets with different actor postures.",
+		Body: "# Two target focus postures\n\nA focus spanning two targets with different actor postures.",
 		Involvement: []model.Involvement{
 			// Unset: inherits the focus-level default (no actors here → nil).
 			{Target: targetID},
@@ -93,7 +93,7 @@ func TestCreateEntry_FocusRendersThroughAsFocusBlock(t *testing.T) {
 
 	draft := f.identifiedDraft(sdd.EntryDraft{
 		Kind: "focus", Layer: "tactical", Confidence: "high",
-		Body:        "# Draft fixture entry\n\nAdvance the target directive — rendered through the existing focus block.",
+		Body:        "# Target directive focus block\n\nAdvance the target directive — rendered through the existing focus block.",
 		FocusWhen:   &model.FocusWhen{From: "2026-01-01", To: "2026-03-01"},
 		Involvement: []model.Involvement{{Target: targetID}},
 	})

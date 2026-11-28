@@ -260,6 +260,45 @@ func TestNewEntry_RefusesABodyWithoutAValidTitleHeading(t *testing.T) {
 	}
 }
 
+// A title heading repeating another entry's title, its frontmatter title or
+// its heading, is refused before any call, naming that entry and its title.
+func TestNewEntry_RefusesARepeatedTitle(t *testing.T) {
+	titled := &model.Entry{ID: "20260101-100000-s-tac-ttl", Type: model.TypeSignal, Kind: model.KindGap, Layer: model.LayerTactical, Title: "Daemon shutdown order", Content: "The daemon stops."}
+	headed := &model.Entry{ID: "20260101-100001-s-tac-hdd", Type: model.TypeSignal, Kind: model.KindGap, Layer: model.LayerTactical, Content: "# Socket reuse on restart\n\nThe socket stays."}
+	cases := []struct {
+		name, body, clash, title string
+	}{
+		{name: "a frontmatter title", body: "# Daemon shutdown order\n\nAn observed gap.", clash: titled.ID, title: titled.Title},
+		{name: "a title heading", body: "# socket reuse on restart\n\nAn observed gap.", clash: headed.ID, title: "Socket reuse on restart"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tmp := t.TempDir()
+			sddDir := filepath.Join(tmp, ".sdd")
+			if err := os.MkdirAll(sddDir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			stderr := &bytes.Buffer{}
+			h := handlers.New(handlers.Options{
+				GraphDir: tmp, SDDDir: sddDir, Reader: &fakeReader{graph: model.NewGraph([]*model.Entry{titled, headed})}, Committer: &recordingCommitter{},
+				LLMRunner: &trippingRunner{t: t}, Stderr: stderr,
+			})
+			var id string
+			err := h.NewEntry(context.Background(), &command.NewEntryCmd{
+				Type: model.TypeSignal, Layer: model.LayerTactical, Description: tc.body, SkipPreflight: true,
+				OnNewEntry: func(newID, _ string) { id = newID },
+			})
+			out := stderr.String()
+			if err == nil || !strings.Contains(out, model.ErrRepeatedTitle.Error()) || !strings.Contains(out, tc.clash) || !strings.Contains(out, `"`+tc.title+`"`) {
+				t.Fatalf("the body should be refused naming the entry whose title it repeats, got %v:\n%s", err, out)
+			}
+			if id != "" {
+				t.Errorf("no entry should be written, got %s", id)
+			}
+		})
+	}
+}
+
 // A dry run keeps piped stdin even when the command is refused before any
 // graph work.
 func TestNewEntry_DryRun_SavesStdinOnAnEarlyRefusal(t *testing.T) {

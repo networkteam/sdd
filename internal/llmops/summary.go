@@ -88,8 +88,8 @@ func (d *Description) Retitle(result DescriptionResult) (*Description, error) {
 	if d.summaryOnly {
 		return nil, nil
 	}
-	repeated, ok := model.RepeatedTitle(d.graph.Entries, result.Title, d.entry.ID)
-	if !ok {
+	repeated := model.RepeatedTitle(d.graph.Entries, result.Title, d.entry.ID)
+	if repeated == nil {
 		return nil, nil
 	}
 	retitled := *d.entry
@@ -97,7 +97,7 @@ func (d *Description) Retitle(result DescriptionResult) (*Description, error) {
 	if result.Summary != "" {
 		retitled.Summary = result.Summary
 	}
-	return NewDescription(&retitled, d.graph, d.language, false, leadTitle(repeated, d.similarTitles))
+	return NewDescription(&retitled, d.graph, d.language, false, leadTitle(repeated.GivenTitle(), d.similarTitles))
 }
 
 // leadTitle puts title first in titles, dropping a repeat of it and capping
