@@ -33,6 +33,16 @@ sdd --version
 
 Your agent starts sdd as the plain command `sdd serve`, so a binary outside your `PATH` will not be found.
 
+### Updates
+
+An sdd installed with Homebrew checks its tap for a newer release: `sdd serve` reads the version in the tap's cask file when it starts and every four hours after. The result lands in `~/.cache/sdd/update-check.json` (under `$XDG_CACHE_HOME/sdd/` when that is set), shared by every sdd process on the machine, so the machine fetches at most once every four hours. A failed check is logged by the server and retried on the next turn. When a newer release exists, your agent tells you, and `sdd info` shows the same line. Upgrade with:
+
+```bash
+brew upgrade --cask networkteam/tap/sdd
+```
+
+An sdd installed with the script or built from source makes no request.
+
 ## 2. Connect a language model and search
 
 sdd uses a language model whenever it records an entry: to check the draft's wording, to check it against the graph, and to write its one-line summary. An embedding model makes the graph searchable by meaning, not only by keyword. Set both once for your user, and they apply to every project. `sdd config set` writes to `~/.config/sdd/config.yaml`; add `--local` to set a value for the current project on this machine only.
