@@ -219,6 +219,25 @@ func TestConstructionTitleHeadingFinding(t *testing.T) {
 	}
 }
 
+// A base fact shipped in the binary keeps its authored heading, whatever the
+// title rule says of it.
+func TestConstructionEmbeddedSkipsTheTitleHeadingRule(t *testing.T) {
+	entry := &model.Entry{
+		ID: "20260101-120000-s-prc-emb", Type: model.TypeSignal, Layer: model.LayerProcess, Kind: model.KindFact,
+		Content: "# Extending the process with workflows — the procedure kind\n\nA shipped fact body.", Embedded: true,
+	}
+	c, findings := model.ConstructFromEntry(entry)
+	findings = append(findings, c.Validate(nil)...)
+	if len(findings) != 0 {
+		t.Errorf("an embedded fact's heading should not be held to the title rule, got %+v", findings)
+	}
+	entry.Embedded = false
+	c, _ = model.ConstructFromEntry(entry)
+	if findings := c.Validate(nil); len(findings) != 1 || !strings.Contains(findings[0].Message, model.ErrTitleLength.Error()) {
+		t.Errorf("the same heading on a written entry should break the title rule, got %+v", findings)
+	}
+}
+
 // TestConstructionBlockAgreement pins the at-most-one-block rule: a block on
 // the wrong kind is a finding, on read and write alike.
 func TestConstructionBlockAgreement(t *testing.T) {

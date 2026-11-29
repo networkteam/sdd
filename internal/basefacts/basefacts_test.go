@@ -257,6 +257,13 @@ func TestBuildRejectsInvalidFactIndexEnrollment(t *testing.T) {
 	}
 }
 
+func TestBuildKeepsAHeadingOutsideTheTitleRule(t *testing.T) {
+	frontmatter := "type: signal\nlayer: process\nkind: fact\nsummary: A shipped fact.\n"
+	if _, err := build("20260101-000000-s-prc-hdg", frontmatter, "# Extending the process with workflows — the procedure kind\n\nbody"); err != nil {
+		t.Fatalf("a base fact's heading should not be held to the title rule: %v", err)
+	}
+}
+
 // TestEntriesShipProcedureKindFact covers the procedure authoring fact: like
 // the done fact it is teased from the capture lane (no index enrollment), and
 // its generated blocks render from the declarations that enforce them — the

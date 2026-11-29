@@ -34,6 +34,10 @@ type EntryConstruction struct {
 	Preflight   string
 	Summary     string
 	Attachments []string
+	// Embedded marks a base fact shipped in the binary. Its title heading is
+	// exempt from CheckBodyTitle: the rule binds what agents write, and a
+	// shipped fact keeps the heading it was authored with.
+	Embedded bool
 
 	// Per-kind blocks. Only kinds with fields of their own have one; the
 	// remaining kinds' rules (done's anchor, plan's acceptance criteria) hold
@@ -202,6 +206,7 @@ func ConstructFromEntry(e *Entry) (*EntryConstruction, []Finding) {
 		Preflight:    e.Preflight,
 		Summary:      e.Summary,
 		Attachments:  e.Attachments,
+		Embedded:     e.Embedded,
 	}
 	var findings []Finding
 	stray := func(field, value, message string) {
@@ -429,8 +434,10 @@ func (c *EntryConstruction) Validate(g *Graph) []Finding {
 		}
 	}
 
-	if err := CheckBodyTitle(c.Body); err != nil {
-		addWriteOnly("content", "", err.Error())
+	if !c.Embedded {
+		if err := CheckBodyTitle(c.Body); err != nil {
+			addWriteOnly("content", "", err.Error())
+		}
 	}
 
 	if c.isKind(TypeSignal, KindAnnotation) {
