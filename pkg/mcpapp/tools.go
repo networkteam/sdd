@@ -1160,7 +1160,7 @@ func (s *toolSet) info(ctx context.Context, req *mcp.CallToolRequest, args InfoA
 	}
 	return nil, InfoResult{
 		Project: string(info.Project.ID), Participant: info.Participant, Language: info.Language, Search: info.Search,
-		Version: s.version, Update: s.updateNotice(),
+		Version: s.version, Update: s.updates.notice(),
 	}, nil
 
 }
@@ -1186,9 +1186,13 @@ func (s *toolSet) registryDocs(ctx context.Context, req *mcp.CallToolRequest, ar
 // toolBoundary is where an error meets the agent: a coded application error
 // is rendered with its code leading the text, so a refusal is identified by
 // its code rather than its prose (d-cpt-s2i). Uncoded errors pass unchanged.
+// It is also where the result is delivered, so it settles the update notice
+// the call held (updateGate).
 func toolBoundary[In, Out any](handler func(context.Context, *mcp.CallToolRequest, In) (*mcp.CallToolResult, Out, error)) func(context.Context, *mcp.CallToolRequest, In) (*mcp.CallToolResult, Out, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
+		ctx, offer := withUpdateOffer(ctx)
 		res, out, err := handler(ctx, req, in)
+		offer.settle(out, err != nil)
 		var coded *sdd.ApplicationError
 		if err != nil && errors.As(err, &coded) && coded.Code != "" {
 			err = fmt.Errorf("%s: %w", coded.Code, err)
@@ -1223,20 +1227,13 @@ func composeFraming(ss *shellSession, blocks []string) string {
 }
 
 // framing composes the session's framing blocks and the update notice, which
-// serves once while unchanged like every other block.
+// the server sends once (updateGate).
 func (s *toolSet) framing(ctx context.Context, req *mcp.CallToolRequest, ss *shellSession) (string, error) {
 	blocks, err := ss.root.Framing(ctx, s.requestIdentity(req))
 	if err != nil {
 		return "", err
 	}
-	return composeFraming(ss, append(blocks, s.updateNotice())), nil
-}
-
-func (s *toolSet) updateNotice() string {
-	if s.updates == nil {
-		return ""
-	}
-	return s.updates.Notice()
+	return composeFraming(ss, append(blocks, s.updates.offer(ctx))), nil
 }
 
 // serveResultBody converts the serve fields every landing shares —

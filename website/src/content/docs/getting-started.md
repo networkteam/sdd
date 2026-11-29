@@ -35,7 +35,7 @@ Your agent starts sdd as the plain command `sdd serve`, so a binary outside your
 
 ### Updates
 
-An sdd installed with Homebrew checks its tap for a newer release: `sdd serve` reads the version in the tap's cask file when it starts and every four hours after. The result lands in `~/.cache/sdd/update-check.json` (under `$XDG_CACHE_HOME/sdd/` when that is set), shared by every sdd process on the machine, so the machine fetches at most once every four hours. A failed check is logged by the server and retried on the next turn. When a newer release exists, your agent tells you, and `sdd info` shows the same line. Upgrade with:
+An sdd installed with Homebrew checks its tap for a newer release: `sdd serve` reads the version in the tap's cask file when it starts and every four hours after. The result lands in `~/.cache/sdd/update-check.json` (under `$XDG_CACHE_HOME/sdd/` when that is set), shared by every sdd process on the machine, so the machine fetches at most once every four hours. A failed check is logged by the server and retried on the next turn. When a newer release exists, each running `sdd serve` passes the news to your agent once, across all its sessions, and once more only when a still newer release turns up. Your agent tells you, and `sdd info` shows the same line on every run. Upgrade with:
 
 ```bash
 brew upgrade --cask networkteam/tap/sdd
