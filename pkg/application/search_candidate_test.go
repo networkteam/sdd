@@ -128,10 +128,13 @@ func TestNoSyncHashesOnlyReturnedEligibleEntries(t *testing.T) {
 	}
 }
 
-// More chunks of closed entries rank first than the first index request asks
-// for; a status filter must still find the open entry below them.
-func TestVectorSearchStatusFilterFindsEntryBelowTheFirstCut(t *testing.T) {
-	const closed, open = "20260101-100000-s-tac-cls", "20260101-100001-s-tac-opn"
+const closedEntry, openEntry = "20260101-100000-s-tac-cls", "20260101-100001-s-tac-opn"
+
+// closedOpenSearch is an application over a closed gap, an open gap and the
+// done closing the first, with an index that serves the hits a test sets and
+// one real hit per gap to build them from.
+func closedOpenSearch(t *testing.T) (*sdd.Application, *candidateIndex, sdd.ScoredChunkHit, sdd.ScoredChunkHit) {
+	t.Helper()
 	doc := func(path, kind string, extra map[string]any) sdd.EntryDocument {
 		frontmatter := map[string]any{"type": "signal", "kind": kind, "layer": "tactical", "summary": "Alpha " + kind}
 		maps.Copy(frontmatter, extra)
@@ -140,7 +143,7 @@ func TestVectorSearchStatusFilterFindsEntryBelowTheFirstCut(t *testing.T) {
 	snapshot, err := sdd.BuildSnapshot(t.Context(), sdd.SnapshotData{Project: "base", Revision: "r1", Entries: []sdd.EntryDocument{
 		doc("2026/01/01-100000-s-tac-cls.md", "gap", nil),
 		doc("2026/01/01-100001-s-tac-opn.md", "gap", nil),
-		doc("2026/01/01-100002-s-tac-don.md", "done", map[string]any{"closes": []any{closed}}),
+		doc("2026/01/01-100002-s-tac-don.md", "done", map[string]any{"closes": []any{closedEntry}}),
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -166,29 +169,59 @@ func TestVectorSearchStatusFilterFindsEntryBelowTheFirstCut(t *testing.T) {
 	var closedHit, openHit sdd.ScoredChunkHit
 	for _, hit := range hits {
 		switch hit.EntryID {
-		case closed:
+		case closedEntry:
 			closedHit = hit
-		case open:
+		case openEntry:
 			openHit = hit
 		}
 	}
 	if closedHit.EntryID == "" || openHit.EntryID == "" {
 		t.Fatal("fixture lacks hits for both entries")
 	}
+	app, err := sdd.NewApplication(sdd.ApplicationOptions{Access: &multiAccessResolver{base: runtime}, Sessions: noSessionStore{}, StagedBlobs: noBlobStore{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return app, index, closedHit, openHit
+}
+
+// More chunks of closed entries rank first than the first index request asks
+// for; a status filter must still find the open entry below them.
+func TestVectorSearchStatusFilterFindsEntryBelowTheFirstCut(t *testing.T) {
+	app, index, closedHit, openHit := closedOpenSearch(t)
 	for range 500 {
 		index.hits = append(index.hits, closedHit)
 	}
 	index.hits = append(index.hits, openHit)
 
-	app, err := sdd.NewApplication(sdd.ApplicationOptions{Access: &multiAccessResolver{base: runtime}, Sessions: noSessionStore{}, StagedBlobs: noBlobStore{}})
-	if err != nil {
-		t.Fatal(err)
-	}
 	result, err := app.Search(t.Context(), sdd.RequestIdentity{Subject: "reader"}, "base", sdd.SearchRequest{SyncMode: sdd.SearchSyncNone, Phrase: "alpha", Statuses: []types.StatusKind{types.StatusOpen}, Limit: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.EntryIDs) != 1 || result.EntryIDs[0] != open {
+	if len(result.EntryIDs) != 1 || result.EntryIDs[0] != openEntry {
+		t.Fatalf("results = %v", result.EntryIDs)
+	}
+}
+
+// With negative similarities a status penalty raises a score, so an unseen
+// closed entry just below the first cut can still outrank the open entry seen
+// above it.
+func TestVectorSearchKeepsAskingBelowNegativeScores(t *testing.T) {
+	app, index, closedHit, openHit := closedOpenSearch(t)
+	openHit.Score = -0.20
+	index.hits = append(index.hits, openHit)
+	openHit.Score = -0.30
+	for range sdd.MaxSearchLimit {
+		index.hits = append(index.hits, openHit)
+	}
+	closedHit.Score = -0.31 // halved for a closed entry: -0.155
+	index.hits = append(index.hits, closedHit)
+
+	result, err := app.Search(t.Context(), sdd.RequestIdentity{Subject: "reader"}, "base", sdd.SearchRequest{SyncMode: sdd.SearchSyncNone, Phrase: "alpha", Limit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.EntryIDs) != 1 || result.EntryIDs[0] != closedEntry {
 		t.Fatalf("results = %v", result.EntryIDs)
 	}
 }

@@ -68,6 +68,9 @@ func (g *Graph) StructuredEntry(e *Entry, repo RepoID, summaryOnly bool) types.G
 	if repo == "" {
 		repo = g.repoID
 	}
+	// An embedded entry's own ID stays bare, but its status targets live in
+	// the owning graph and keep that graph's prefix.
+	statusRepo := repo
 	if e.Embedded {
 		repo = ""
 	}
@@ -104,10 +107,10 @@ func (g *Graph) StructuredEntry(e *Entry, repo RepoID, summaryOnly bool) types.G
 		out.ShortID = CrossRepoID(repo, out.ShortID)
 	}
 	if status.By != "" {
-		out.Status.By = g.qualifyIn(repo, status.By)
+		out.Status.By = g.qualifyIn(statusRepo, status.By)
 	}
 	for _, id := range trail {
-		out.Status.SupersedePath = append(out.Status.SupersedePath, g.qualifyIn(repo, id))
+		out.Status.SupersedePath = append(out.Status.SupersedePath, g.qualifyIn(statusRepo, id))
 	}
 	if !summaryOnly {
 		out.Body = e.Content

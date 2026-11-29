@@ -287,3 +287,17 @@ func TestStructuredEntryNamesAttachmentsBelowTheEntryDirectory(t *testing.T) {
 		t.Errorf("attachments = %v, want %v", got, want)
 	}
 }
+
+func TestStructuredEntryQualifiesEmbeddedEntryStatusTargets(t *testing.T) {
+	base := readEntry(t, "20260101-000000-s-prc-bas", model.KindFact, func(e *model.Entry) { e.Embedded = true })
+	successor := readEntry(t, "20260102-100000-s-prc-suc", model.KindFact, func(e *model.Entry) { e.Supersedes = []string{base.ID} })
+	g := model.NewGraph([]*model.Entry{base, successor})
+
+	got := g.StructuredEntry(base, "dep", false)
+	if got.DisplayID != base.ID || got.RepoID != "" {
+		t.Errorf("display = %q repo = %q, want the embedded entry bare", got.DisplayID, got.RepoID)
+	}
+	if want := "dep:" + successor.ID; got.Status.By != want || !reflect.DeepEqual(got.Status.SupersedePath, []string{base.ID, want}) {
+		t.Errorf("status = %+v, want targets prefixed with the owning repo", got.Status)
+	}
+}

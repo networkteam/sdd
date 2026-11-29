@@ -19,12 +19,22 @@ func VectorChunkLimit(limit int, filtered bool) int {
 // VectorRankingFinal reports whether the top-limit ranking from chunks seen
 // so far can no longer change: the index returned fewer chunks than asked for
 // (it has no more), or the limit-th entry score is at least bound, the highest
-// score any unseen chunk could still give an entry (the lowest raw score seen
-// times the largest boost a score can get). scores are the entry scores in
-// descending order.
+// score any unseen chunk could still give an entry (see VectorScoreBound).
+// scores are the entry scores in descending order.
 func VectorRankingFinal(scores []float32, limit, asked, returned int, bound float32) bool {
 	if returned < asked {
 		return true
 	}
 	return len(scores) >= limit && scores[limit-1] >= bound
+}
+
+// VectorScoreBound is the highest score an unseen chunk can still give an
+// entry, when lowest is the lowest raw score seen and an entry's score is a
+// raw score times a factor between minFactor and maxFactor. A negative raw
+// score grows with a smaller factor, so it takes minFactor.
+func VectorScoreBound(lowest, minFactor, maxFactor float32) float32 {
+	if lowest < 0 {
+		return lowest * minFactor
+	}
+	return lowest * maxFactor
 }

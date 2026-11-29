@@ -282,7 +282,7 @@ func (f *SearchFinder) runVector(ctx context.Context, q query.SearchQuery) ([]qu
 		for i, e := range out {
 			scores[i] = e.Score
 		}
-		if model.VectorRankingFinal(scores, limit, asked, len(indexHits), lowestScore(indexHits)*maxVectorBoost) {
+		if model.VectorRankingFinal(scores, limit, asked, len(indexHits), model.VectorScoreBound(lowestScore(indexHits), minVectorFactor, maxVectorFactor)) {
 			if len(out) > limit {
 				out = out[:limit]
 			}
@@ -347,9 +347,12 @@ func (f *SearchFinder) rollUpVector(ctx context.Context, q query.SearchQuery, in
 	return out, nil
 }
 
-// maxVectorBoost is the largest factor adjustVectorScore and statusMultiplier
-// together apply to a raw chunk score.
-const maxVectorBoost = 1.1
+// minVectorFactor and maxVectorFactor bound the factor adjustVectorScore and
+// statusMultiplier together apply to a raw chunk score.
+const (
+	minVectorFactor = 0.6 * 0.6
+	maxVectorFactor = 1.1
+)
 
 func lowestScore(hits []index.Hit) float32 {
 	if len(hits) == 0 {

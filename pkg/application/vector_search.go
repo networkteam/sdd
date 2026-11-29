@@ -85,7 +85,7 @@ func (r *ProjectRuntime) vectorSearch(ctx context.Context, snapshot *Snapshot, a
 		for i, e := range vector.Entries {
 			scores[i] = e.Score
 		}
-		if model.VectorRankingFinal(scores, limit, asked, len(hits), lowestHitScore(hits)) {
+		if model.VectorRankingFinal(scores, limit, asked, len(hits), model.VectorScoreBound(lowestHitScore(hits), minStatusMultiplier, 1)) {
 			break
 		}
 		asked *= 2
@@ -279,8 +279,10 @@ func publicSnippet(body string) string {
 	return body
 }
 
-// lowestHitScore bounds what an unseen chunk can still score: entry scores
-// never exceed a chunk's raw score (publicStatusMultiplier is at most 1).
+// minStatusMultiplier is the smallest factor publicStatusMultiplier applies;
+// the largest is 1.
+const minStatusMultiplier = 0.25
+
 func lowestHitScore(hits []ScoredChunkHit) float32 {
 	if len(hits) == 0 {
 		return 0

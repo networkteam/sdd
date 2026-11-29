@@ -1,6 +1,7 @@
 package model_test
 
 import (
+	"math"
 	"testing"
 
 	"github.com/networkteam/sdd/internal/model"
@@ -58,6 +59,21 @@ func TestGraphFilterIsZero(t *testing.T) {
 	} {
 		if f.IsZero() {
 			t.Errorf("%s filter reports zero", name)
+		}
+	}
+}
+
+func TestVectorScoreBound(t *testing.T) {
+	tests := map[string]struct {
+		lowest, want float32
+	}{
+		"positive takes the largest factor":  {lowest: 0.5, want: 0.55},
+		"negative takes the smallest factor": {lowest: -0.4, want: -0.1},
+		"zero":                               {lowest: 0, want: 0},
+	}
+	for name, tc := range tests {
+		if got := model.VectorScoreBound(tc.lowest, 0.25, 1.1); math.Abs(float64(got-tc.want)) > 1e-6 {
+			t.Errorf("%s: VectorScoreBound = %v, want %v", name, got, tc.want)
 		}
 	}
 }
