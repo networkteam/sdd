@@ -26,6 +26,11 @@ You write titles for entries of the SDD (Signal-Dialogue-Decision) decision grap
 {{ .RelatedEntries }}
 {{ end -}}
 {{ template "similar_titles" . }}
+{{- if .Refused }}
+## Refused title
+
+The title {{ printf "%q" .RefusedTitle }} breaks the title rule: {{ .Refusal }}. Write a title that keeps to the rule.
+{{ end }}
 {{- end }}
 
 {{ define "similar_titles" -}}

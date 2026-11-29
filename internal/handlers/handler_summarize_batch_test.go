@@ -29,8 +29,11 @@ type stubRunner struct {
 	// numbered appends the call's number to the title, so a batch's titles
 	// repeat none another call wrote.
 	numbered bool
-	calls    int
-	byUse    map[llm.Purpose]int
+	// pairedTitle and rerunTitle, when set, replace the title of the paired
+	// call's answer and of the title-only call's answer.
+	pairedTitle, rerunTitle string
+	calls                   int
+	byUse                   map[llm.Purpose]int
 }
 
 // stubTitle is the stub runner's lowercase answer; files carry it capitalized.
@@ -51,10 +54,19 @@ func (r *stubRunner) Run(_ context.Context, request llm.Request) (llm.Result, er
 		title = fmt.Sprintf("%s %d", stubTitle, r.calls)
 	}
 	r.mu.Unlock()
-	answer := map[string]string{"title": title, "summary": r.text}
 	if request.Purpose == llm.PurposeTitle {
-		answer = map[string]string{"title": title}
+		if r.rerunTitle != "" {
+			title = r.rerunTitle
+		}
+		return stubAnswer(map[string]string{"title": title})
 	}
+	if r.pairedTitle != "" {
+		title = r.pairedTitle
+	}
+	return stubAnswer(map[string]string{"title": title, "summary": r.text})
+}
+
+func stubAnswer(answer map[string]string) (llm.Result, error) {
 	data, err := json.Marshal(answer)
 	if err != nil {
 		return llm.Result{}, err
@@ -276,6 +288,58 @@ func TestSummarize_OnlySummaryRunsNoTitleRerun(t *testing.T) {
 	}
 	if text := readEntryFile(t, graphDir, emptyEntry); strings.Contains(text, "title:") || !strings.Contains(text, "summary: GENERATED") {
 		t.Errorf("the entry should gain the summary alone:\n%s", text)
+	}
+}
+
+// A generated title breaking the title rule gets one title-only re-run beside
+// the paired call's summary; a re-run breaking it too fails the entry.
+func TestSummarize_RefusedTitle(t *testing.T) {
+	const long = "Very long generated title that runs past fifty characters"
+	cases := []struct {
+		name        string
+		only        model.DescriptionFields
+		rerunTitle  string
+		wantCalls   map[llm.Purpose]int
+		wantErr     string
+		wantTitle   string
+		wantSummary string
+	}{
+		{name: "re-run within the rule", rerunTitle: "Daemon stop sequence", wantCalls: map[llm.Purpose]int{llm.PurposeSummarize: 1, llm.PurposeTitle: 1}, wantTitle: "Daemon stop sequence", wantSummary: "GENERATED"},
+		{name: "re-run refused again", rerunTitle: long, wantCalls: map[llm.Purpose]int{llm.PurposeSummarize: 1, llm.PurposeTitle: 1}, wantErr: "titling " + emptyEntry},
+		{name: "a discarded title is not re-run", only: model.DescriptionFields{Summary: true}, wantCalls: map[llm.Purpose]int{llm.PurposeSummarize: 1}, wantSummary: "GENERATED"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			graphDir := t.TempDir()
+			writeEntryFile(t, graphDir, emptyEntry, "---\ntype: signal\nlayer: process\nkind: gap\n---\n\nNeeds a summary.\n")
+			runner := &stubRunner{text: "GENERATED", pairedTitle: long, rerunTitle: tc.rerunTitle}
+			h := handlers.New(handlers.Options{GraphDir: graphDir, Reader: &graphReader{}, Committer: &recordingCommitter{}, LLMRunner: runner})
+			err := h.Summarize(context.Background(), &command.SummarizeCmd{Only: tc.only})
+			for purpose, want := range tc.wantCalls {
+				if got := runner.purposeCount(purpose); got != want {
+					t.Errorf("%s calls = %d, want %d (%v)", purpose, got, want, runner.byUse)
+				}
+			}
+			if want := tc.wantCalls[llm.PurposeSummarize] + tc.wantCalls[llm.PurposeTitle]; runner.callCount() != want {
+				t.Errorf("calls = %d, want %d (%v)", runner.callCount(), want, runner.byUse)
+			}
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) || !strings.Contains(err.Error(), model.ErrTitleLength.Error()) {
+					t.Fatalf("the entry should fail naming the refused re-run title, got %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Summarize: %v", err)
+			}
+			entry, err := model.ParseEntry(emptyEntry+".md", readEntryFile(t, graphDir, emptyEntry))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if entry.Title != tc.wantTitle || entry.Summary != tc.wantSummary {
+				t.Errorf("the entry should hold title %q and summary %q, got %q and %q", tc.wantTitle, tc.wantSummary, entry.Title, entry.Summary)
+			}
+		})
 	}
 }
 
