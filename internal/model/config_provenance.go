@@ -38,6 +38,7 @@ var configDefaults = map[string]string{
 	"sync.cooldown":   DefaultSyncCooldown,
 
 	"sessions.retention": DefaultSessionRetention,
+	"titles.backfill":    "false",
 }
 
 // EffectiveConfigValues computes the effective config overlay with per-key
@@ -205,6 +206,9 @@ func effectiveMapEntries(leaf configLeaf, layers []struct {
 }
 
 func renderConfigValue(v reflect.Value) string {
+	if v.Kind() == reflect.Pointer {
+		v = v.Elem()
+	}
 	if v.Kind() == reflect.Slice {
 		parts := make([]string, 0, v.Len())
 		for i := 0; i < v.Len(); i++ {
