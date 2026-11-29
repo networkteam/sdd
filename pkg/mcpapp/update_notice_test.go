@@ -93,7 +93,11 @@ func TestUpdateNoticeServesOncePerServer(t *testing.T) {
 	}
 }
 
-func TestUpdateNoticeStaysUnsentWhenNoResultCarriesIt(t *testing.T) {
+// A notice that returns after a newer one sends once more: to the session
+// that held it already when that session's own served-once memory lets it
+// through, else to the next session, so a result that drops the block
+// leaves it unsent.
+func TestAReturningUpdateNoticeServesOnceMore(t *testing.T) {
 	updates := &updateNotices{notice: updateNotice}
 	env := newTestServer(t, nil, t.TempDir(), "", func(o *testServerOptions) { o.MCP.Updates = updates })
 	cs := connect(t, env.srv)
@@ -107,12 +111,10 @@ func TestUpdateNoticeStaysUnsentWhenNoResultCarriesIt(t *testing.T) {
 	}
 
 	updates.set(updateNotice)
-	if carriesNotice(t, startCapture(t, cs, first.Session), updateNotice) {
-		t.Fatal("a session should not get a framing block it already holds")
-	}
-	other := openSession(t, connect(t, env.srv))
-	if !strings.Contains(other.Framing, updateNotice) {
-		t.Errorf("a notice no result carried should still serve once: %q", other.Framing)
+	again := carriesNotice(t, startCapture(t, cs, first.Session), updateNotice)
+	other := carriesNotice(t, callRaw(t, connect(t, env.srv), "start_session", map[string]any{}), updateNotice)
+	if again == other {
+		t.Errorf("the returning notice should reach exactly one of the two results: same session %v, next session %v", again, other)
 	}
 }
 
