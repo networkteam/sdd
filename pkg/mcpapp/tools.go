@@ -339,6 +339,7 @@ type InfoResult struct {
 	Language    string `json:"language,omitempty" jsonschema:"configured graph language; empty = English"`
 	Search      string `json:"search" jsonschema:"available retrieval modes: text or vector,text"`
 	Version     string `json:"version,omitempty"`
+	Update      string `json:"update,omitempty" jsonschema:"a newer SDD release and how to upgrade; tell the user"`
 }
 
 type RegistryArgs struct {
@@ -1159,7 +1160,7 @@ func (s *toolSet) info(ctx context.Context, req *mcp.CallToolRequest, args InfoA
 	}
 	return nil, InfoResult{
 		Project: string(info.Project.ID), Participant: info.Participant, Language: info.Language, Search: info.Search,
-		Version: s.version,
+		Version: s.version, Update: s.updateNotice(),
 	}, nil
 
 }
@@ -1221,6 +1222,23 @@ func composeFraming(ss *shellSession, blocks []string) string {
 	return strings.Join(served, "\n\n")
 }
 
+// framing composes the session's framing blocks and the update notice, which
+// serves once while unchanged like every other block.
+func (s *toolSet) framing(ctx context.Context, req *mcp.CallToolRequest, ss *shellSession) (string, error) {
+	blocks, err := ss.root.Framing(ctx, s.requestIdentity(req))
+	if err != nil {
+		return "", err
+	}
+	return composeFraming(ss, append(blocks, s.updateNotice())), nil
+}
+
+func (s *toolSet) updateNotice() string {
+	if s.updates == nil {
+		return ""
+	}
+	return s.updates.Notice()
+}
+
 // serveResultBody converts the serve fields every landing shares —
 // instructions with per-lane dedup, chooser, framing, open threads. Schema
 // and vocabulary dedup live only in toRootServeResult: a base mapping drops
@@ -1241,11 +1259,11 @@ func (s *toolSet) serveResultBody(ctx context.Context, req *mcp.CallToolRequest,
 		}
 		res.PendingChooser = chooser
 	}
-	framing, err := ss.root.Framing(ctx, s.requestIdentity(req))
+	framing, err := s.framing(ctx, req, ss)
 	if err != nil {
 		return ServeResult{}, err
 	}
-	res.Framing = composeFraming(ss, framing)
+	res.Framing = framing
 	if ss.root.IsShell(serve.Instance) {
 		res.OpenThreads = openThreadsRoot(ss)
 	}
@@ -1351,11 +1369,11 @@ func (s *toolSet) mapRootResume(ctx context.Context, req *mcp.CallToolRequest, s
 	if source.Instructions != "" {
 		result.Instructions += "\n\n" + source.Instructions
 	}
-	framing, err := ss.root.Framing(ctx, s.requestIdentity(req))
+	framing, err := s.framing(ctx, req, ss)
 	if err != nil {
 		return ResumeSessionResult{}, err
 	}
-	result.Framing = composeFraming(ss, framing)
+	result.Framing = framing
 	// Whole-instance granularity is the only legitimate cut on a resume
 	// projection (d-tac-qwc): budget and count decisions run on the source
 	// serve, before mapping, because mapping records served-once blocks and an

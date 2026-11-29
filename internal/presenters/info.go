@@ -8,10 +8,14 @@ import (
 )
 
 // RenderInfo writes the session-framing header — participant, language
-// (when configured), and search capability. These lines are what skill
-// session-start injections read for framing.
-func RenderInfo(w io.Writer, result *query.InfoResult) {
+// (when configured), and search capability, then the update notice when one
+// is known. These lines are what skill session-start injections read for
+// framing.
+func RenderInfo(w io.Writer, result *query.InfoResult, updateNotice string) {
 	writeInfoHeader(w, result.LocalParticipant, result.Language, result.Search)
+	if updateNotice != "" {
+		fmt.Fprintln(w, updateNotice)
+	}
 }
 
 // writeInfoHeader emits the canonical session-header lines.
