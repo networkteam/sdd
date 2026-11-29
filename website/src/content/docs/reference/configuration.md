@@ -21,6 +21,7 @@ A later row overrides an earlier one: local wins over project, project wins over
 | --- | --- | --- |
 | `participant`, `llm.*`, `embedding.*`, `sync.*` | User-global | Any file works. Use the local file to override a value for one project. A value in the project file applies to everyone on the project and overrides their user-global value. |
 | `sessions.retention` | User-global | sdd currently ignores it in the project files. |
+| `titles.backfill` | Any file | The project file switches it on for everyone on the project. The local file overrides that for one checkout. |
 | `graph_dir`, `default_branch`, `repo_id`, `language`, `skill_scope`, `supported_agents`, `dependencies` | Project | These describe the repository. sdd ignores them in the user-global file. |
 | `repos` | User-global | sdd ignores it in the project files. |
 
@@ -127,6 +128,12 @@ Default rate limits:
 | --- | --- | --- |
 | `sync.cooldown` | `15m` | Every sdd command except `sdd init` runs `git fetch` in the background at most once per this interval, and reports when your branch is behind or ahead of its upstream. An invalid value counts as `15m`. |
 | `sessions.retention` | `14d` | When `sdd serve` starts, it deletes the logs of sessions that ended longer ago than this. Accepts days, such as `14d`, or a duration, such as `336h`. Set it in the user-global file. An invalid value stops `sdd serve` from starting. |
+
+### Titles
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `titles.backfill` | `false` | `true` lets each start of `sdd serve` fill the [missing titles](/sdd/guides/browsing-the-graph/) of the 10 newest untitled entries in the background, at most once every 15 minutes per checkout, with one model call per entry, and commit them as `sdd: summarize N entries`. A failed run is logged by `sdd serve` and served to every session as a notice in its opening, in the `info` tool and in `sdd info`, until a later run succeeds. `false` makes `sdd serve` call no model and commit nothing for titles. `sdd summarize` still fills titles on request. |
 
 ### Connected repositories
 

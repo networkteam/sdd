@@ -43,6 +43,9 @@ type ProjectRuntimeOptions struct {
 	// connected repo. The base runtime leaves it false — its store includes
 	// embedded entries. The rule is applied identically at index and read time.
 	ExcludeEmbeddedFromIndex bool
+	// Notices reads what the host has to tell every session of the project
+	// now, such as a failed background title backfill; nil has none.
+	Notices func(ctx context.Context) ([]string, error)
 }
 
 func NewProjectRuntime(options ProjectRuntimeOptions) (*ProjectRuntime, error) {

@@ -227,6 +227,16 @@
           "description": "configured graph language; empty = English",
           "type": "string"
         },
+        "notices": {
+          "description": "what the host tells every session of the project now, such as a failed background title backfill; tell the user",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
         "participant": {
           "description": "configured local participant (canonical name)",
           "type": "string"

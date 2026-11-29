@@ -436,6 +436,18 @@ func infoCmd() *cli.Command {
 			if err != nil {
 				return err
 			}
+			sddDir, err := resolveSDDDir()
+			if err != nil {
+				return err
+			}
+			cfg, err := loadConfig()
+			if err != nil {
+				return err
+			}
+			result.Notices, err = meta.TitleBackfillNotices(sddDir, cfg != nil && cfg.Titles.Backfills())
+			if err != nil {
+				return err
+			}
 			presenters.RenderInfo(cmd.Writer, result)
 			return nil
 		},
