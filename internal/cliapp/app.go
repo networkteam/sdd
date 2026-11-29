@@ -1063,7 +1063,7 @@ func lintCmd() *cli.Command {
 func summarizeCmd() *cli.Command {
 	return &cli.Command{
 		Name:      "summarize",
-		Usage:     "Generate or regenerate entry summaries, and titles of entries without one",
+		Usage:     "Generate or regenerate entry summaries and titles",
 		ArgsUsage: "[id...]",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{
@@ -1072,7 +1072,7 @@ func summarizeCmd() *cli.Command {
 			},
 			&cli.BoolFlag{
 				Name:  "force",
-				Usage: "With --all, regenerate the summary of every entry rather than only a missing one; a title is written only where none is stored",
+				Usage: "With --all, regenerate the summary and title of every entry rather than only a missing one; a title mirroring the entry's title heading is kept",
 			},
 			&cli.StringFlag{
 				Name:  "provider",

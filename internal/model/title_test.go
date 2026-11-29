@@ -291,6 +291,29 @@ func TestMirrorHeadingTitle(t *testing.T) {
 	}
 }
 
+func TestTitleWritable(t *testing.T) {
+	cases := []struct {
+		name             string
+		entry            model.Entry
+		fill, regenerate bool
+	}{
+		{name: "an untitled entry", entry: model.Entry{Content: "# Daemon project removal\n\nThe daemon goes."}, fill: true, regenerate: true},
+		{name: "a title without a title heading", entry: model.Entry{Title: "Stored daemon title", Content: "The daemon goes."}, regenerate: true},
+		{name: "a title differing from its title heading", entry: model.Entry{Title: "Stored daemon title", Content: "# Daemon project removal\n\nThe daemon goes."}, regenerate: true},
+		{name: "a title mirroring its title heading", entry: model.Entry{Title: "Daemon project removal", Content: "# Daemon project removal\n\nThe daemon goes."}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.entry.TitleWritable(false); got != tc.fill {
+				t.Errorf("a fill should write the title: %v, got %v", tc.fill, got)
+			}
+			if got := tc.entry.TitleWritable(true); got != tc.regenerate {
+				t.Errorf("a regenerating run should write the title: %v, got %v", tc.regenerate, got)
+			}
+		})
+	}
+}
+
 // repeatTitleEntries carry a frontmatter title, a title heading alone, both
 // differing, and neither.
 var repeatTitleEntries = []*model.Entry{

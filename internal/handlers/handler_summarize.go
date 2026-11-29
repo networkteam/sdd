@@ -28,11 +28,11 @@ import (
 // the factory applies a rate limiter on top. A short-lived mutex guards graph
 // reads and writes; the LLM call itself runs without the lock.
 //
-// A title is written only on an entry without a frontmatter title
-// (model.Entry.MirrorHeadingTitle says why), and never regenerated. One call
-// writes the summary and title of an entry lacking both; an entry with a
-// title gets a summary-only call, and one with a summary but no title the
-// title-only call, so what was set by hand survives the fill.
+// A title is written where model.Entry.TitleWritable allows it: a fill writes
+// only a missing one, a regenerating run also replaces a stored title, except
+// one mirroring the entry's title heading. One call writes the summary and the
+// title; an entry keeping its title gets a summary-only call, and one keeping
+// its summary the title-only call, so what was set by hand survives the fill.
 //
 // When cmd.ExplicitText or cmd.ExplicitTitle is set, the LLM is bypassed
 // entirely: the supplied text is written on a single named entry.
@@ -108,7 +108,7 @@ func (h *Handler) Summarize(ctx context.Context, cmd *command.SummarizeCmd) erro
 	// writes, so the planned count is known up front.
 	regenerate := !isAll || cmd.Force
 	fields := cmd.Only.OrAll()
-	writesTitle := func(e *model.Entry) bool { return fields.Title && e.Title == "" }
+	writesTitle := func(e *model.Entry) bool { return fields.Title && e.TitleWritable(regenerate) }
 	var planned []*model.Entry
 	for _, entry := range entries {
 		if !fields.Summary && !writesTitle(entry) || !regenerate && !entry.Unfilled(fields) {
@@ -158,6 +158,10 @@ func (h *Handler) Summarize(ctx context.Context, cmd *command.SummarizeCmd) erro
 					missing.Summary = ""
 				}
 				subject, subjectRegenerate = &missing, false
+			} else if writeTitle && entry.Title != "" {
+				retitled := *entry
+				retitled.Title = ""
+				subject = &retitled
 			}
 			titles, searchErr := similarTitles(ctx, finder, entry.ID, search)
 			var description *llmops.Description

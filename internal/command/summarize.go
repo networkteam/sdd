@@ -8,8 +8,9 @@ type SummarizeCmd struct {
 	// EntryIDs lists specific entries to summarize. Empty means --all.
 	EntryIDs []string
 	// Force, on an --all run, regenerates the Only fields of every entry
-	// rather than filling only what is missing. Named entries always
-	// regenerate them, so Force has no effect on them.
+	// rather than filling only what is missing, a title only where
+	// model.Entry.TitleWritable allows it. Named entries always regenerate
+	// them, so Force has no effect on them.
 	Force bool
 	// Only limits the fields the run writes; the zero value writes both. A
 	// field outside it keeps what the entry stores, on named entries, --all

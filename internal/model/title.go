@@ -63,6 +63,13 @@ func (e *Entry) MirrorHeadingTitle() {
 	}
 }
 
+// TitleWritable reports whether a generated title may be stored on the
+// entry: always where it has none, and with regenerate set unless its title
+// mirrors its title heading (MirrorHeadingTitle), which was checked on write.
+func (e *Entry) TitleWritable(regenerate bool) bool {
+	return e.Title == "" || regenerate && e.Title != e.HeadingTitle()
+}
+
 // The mechanical bounds of a title, stated in TitleRule and enforced by
 // CheckTitle.
 const (

@@ -45,7 +45,8 @@ type Description struct {
 // NewDescription chooses the call an entry needs: with no summary, or with
 // regenerate set, the summary call over the full entry, paired with its title
 // when it has none; with a summary but no title, the title-only call over the
-// stored summary. A stored title is never rewritten. configuredLanguage is the
+// stored summary. A stored title is kept: a caller replacing it passes the
+// entry without it. configuredLanguage is the
 // graph's authoring language locale code (empty = English default). similarTitles are the titles of the entries nearest the
 // entry's body, which the new title must not conflict with.
 func NewDescription(entry *model.Entry, graph *model.Graph, configuredLanguage string, regenerate bool, similarTitles []string) (*Description, error) {
