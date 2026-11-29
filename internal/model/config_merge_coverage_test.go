@@ -20,7 +20,6 @@ func TestMergeConfigCarriesEveryField(t *testing.T) {
 		{"LLM", func(c *model.PerRepoConfig) any { return &c.LLM }},
 		{"Embedding", func(c *model.PerRepoConfig) any { return &c.Embedding }},
 		{"Sync", func(c *model.PerRepoConfig) any { return &c.Sync }},
-		{"Titles", func(c *model.PerRepoConfig) any { return &c.Titles }},
 	} {
 		t.Run(tc.section, func(t *testing.T) {
 			overlay := &model.PerRepoConfig{}
@@ -76,11 +75,6 @@ func setDistinctive(t *testing.T, f reflect.Value) {
 		m := reflect.MakeMap(f.Type())
 		m.SetMapIndex(reflect.ValueOf("k"), reflect.ValueOf("v"))
 		f.Set(m)
-	case reflect.Pointer:
-		f.Set(reflect.New(f.Type().Elem()))
-		setDistinctive(t, f.Elem())
-	case reflect.Bool:
-		f.SetBool(true)
 	case reflect.Struct:
 		for i := 0; i < f.NumField(); i++ {
 			setDistinctive(t, f.Field(i))

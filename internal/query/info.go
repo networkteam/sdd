@@ -24,7 +24,4 @@ type InfoResult struct {
 	LocalParticipant string
 	Language         string
 	Search           string
-	// Notices are what the checkout tells every session now, such as a
-	// failed background title backfill.
-	Notices []string
 }

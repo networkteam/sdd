@@ -937,9 +937,6 @@ func (w *WorkflowSession) Framing(ctx context.Context, identity RequestIdentity)
 		return nil, err
 	}
 	blocks := append([]string{infoBlock.String()}, lanes...)
-	if len(info.Notices) > 0 {
-		blocks = append(blocks, "Notices:\n- "+strings.Join(info.Notices, "\n- "))
-	}
 	health, err := w.graphHealthBlock()
 	if err != nil {
 		return nil, err

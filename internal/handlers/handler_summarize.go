@@ -59,9 +59,7 @@ func (h *Handler) Summarize(ctx context.Context, cmd *command.SummarizeCmd) erro
 
 	// Determine which entries to process.
 	var entries []*model.Entry
-	if cmd.Backfill {
-		entries = model.UntitledNewestFirst(graph.Entries, model.TitleBackfillBatch)
-	} else if len(cmd.EntryIDs) > 0 {
+	if len(cmd.EntryIDs) > 0 {
 		resolvedIDs, err := graph.ResolveIDs(cmd.EntryIDs)
 		if err != nil {
 			return err
@@ -201,40 +199,29 @@ func (h *Handler) Summarize(ctx context.Context, cmd *command.SummarizeCmd) erro
 				result.Title = retitled.Title
 			}
 
+			// Apply the answer under write lock, then format and write file
+			// under read lock so FormatFrontmatter sees a consistent entry.
+			graphMu.Lock()
+			if writeTitle {
+				entry.Title = result.Title
+			}
+			if writeSummary {
+				entry.Summary = result.Summary
+			}
+			graphMu.Unlock()
+
 			relPath, err := model.IDToRelPath(entry.ID)
 			if err != nil {
 				return fmt.Errorf("computing path for %s: %w", entry.ID, err)
 			}
 			filePath := filepath.Join(h.graphDir, relPath)
 
-			if cmd.Backfill {
-				written, err := h.writeBackfilledTitle(ctx, entry.ID, filePath, result, !writeSummary)
-				if err != nil || !written {
-					return err
-				}
-				graphMu.Lock()
-				entry.Title = result.Title
-				graphMu.Unlock()
-			} else {
-				// Apply the answer under write lock, then format and write
-				// file under read lock so FormatFrontmatter sees a consistent
-				// entry.
-				graphMu.Lock()
-				if writeTitle {
-					entry.Title = result.Title
-				}
-				if writeSummary {
-					entry.Summary = result.Summary
-				}
-				graphMu.Unlock()
+			graphMu.RLock()
+			fileContent := model.FormatFrontmatter(entry) + "\n" + entry.Content + "\n"
+			graphMu.RUnlock()
 
-				graphMu.RLock()
-				fileContent := model.FormatFrontmatter(entry) + "\n" + entry.Content + "\n"
-				graphMu.RUnlock()
-
-				if err := os.WriteFile(filePath, []byte(fileContent), 0644); err != nil {
-					return fmt.Errorf("writing %s: %w", filePath, err)
-				}
+			if err := os.WriteFile(filePath, []byte(fileContent), 0644); err != nil {
+				return fmt.Errorf("writing %s: %w", filePath, err)
 			}
 
 			pathsMu.Lock()
@@ -261,30 +248,11 @@ func (h *Handler) Summarize(ctx context.Context, cmd *command.SummarizeCmd) erro
 			msg = fmt.Sprintf("sdd: summarize %s", cmd.EntryIDs[0])
 		}
 		slices.Sort(commitPaths)
-		if err := h.commitSummarized(ctx, cmd.Backfill, msg, commitPaths); err != nil {
+		if err := h.committer.Commit(msg, commitPaths...); err != nil {
 			return errors.Join(runErr, commitFailure(err, msg, commitPaths))
 		}
 	}
 	return runErr
-}
-
-// commitSummarized commits the written entry files, a backfill's under the
-// graph lock beside the other writers of the graph. A stopped backfill still
-// commits what it wrote: its written files would otherwise stay uncommitted.
-func (h *Handler) commitSummarized(ctx context.Context, backfill bool, msg string, paths []string) (err error) {
-	if !backfill {
-		return h.committer.Commit(msg, paths...)
-	}
-	release, err := h.graphLock.LockGraph(context.WithoutCancel(ctx))
-	if err != nil {
-		return fmt.Errorf("taking the graph lock: %w", err)
-	}
-	defer func() {
-		if releaseErr := release(); releaseErr != nil {
-			err = errors.Join(err, fmt.Errorf("releasing the graph lock: %w", releaseErr))
-		}
-	}()
-	return h.committer.Commit(msg, paths...)
 }
 
 // summarizeExplicit writes a user-supplied summary, title or both on a single

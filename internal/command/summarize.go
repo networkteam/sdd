@@ -39,21 +39,4 @@ type SummarizeCmd struct {
 	// OnSkipped is called for each --all entry skipped because it already has
 	// a summary and a title.
 	OnSkipped func(id string)
-	// Backfill titles only untitled entries, newest first and at most
-	// model.TitleBackfillBatch of them; each is re-read under the graph lock
-	// before it is written and skipped when it gained a title meanwhile.
-	Backfill bool
-}
-
-// BackfillTitlesCmd captures intent to title a batch of the graph's untitled
-// entries in the background and record how it went for the session notice.
-type BackfillTitlesCmd struct {
-	// Enabled is the titles.backfill switch; off, nothing is titled.
-	Enabled bool
-	// NoLLM is why no LLM runner could be built; set, the backfill records
-	// that failure instead of running.
-	NoLLM error
-	// OnSkipped is invoked when the cooldown or a backfill already running
-	// in the checkout kept this one from running.
-	OnSkipped func()
 }

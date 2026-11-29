@@ -12,9 +12,6 @@ import (
 // session-start injections read for framing.
 func RenderInfo(w io.Writer, result *query.InfoResult) {
 	writeInfoHeader(w, result.LocalParticipant, result.Language, result.Search)
-	for _, notice := range result.Notices {
-		fmt.Fprintf(w, "Notice: %s\n", notice)
-	}
 }
 
 // writeInfoHeader emits the canonical session-header lines.

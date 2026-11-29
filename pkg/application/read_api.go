@@ -24,8 +24,6 @@ type InfoResult struct {
 	Participant string
 	Language    string
 	Search      string
-	// Notices are what the host tells every session of the project now.
-	Notices []string
 }
 
 type ViewRequest struct {

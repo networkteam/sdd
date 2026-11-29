@@ -334,12 +334,11 @@ type InfoArgs struct {
 }
 
 type InfoResult struct {
-	Project     string   `json:"project,omitempty" jsonschema:"the session's project ID"`
-	Participant string   `json:"participant,omitempty" jsonschema:"configured local participant (canonical name)"`
-	Language    string   `json:"language,omitempty" jsonschema:"configured graph language; empty = English"`
-	Search      string   `json:"search" jsonschema:"available retrieval modes: text or vector,text"`
-	Version     string   `json:"version,omitempty"`
-	Notices     []string `json:"notices,omitempty" jsonschema:"what the host tells every session of the project now, such as a failed background title backfill; tell the user"`
+	Project     string `json:"project,omitempty" jsonschema:"the session's project ID"`
+	Participant string `json:"participant,omitempty" jsonschema:"configured local participant (canonical name)"`
+	Language    string `json:"language,omitempty" jsonschema:"configured graph language; empty = English"`
+	Search      string `json:"search" jsonschema:"available retrieval modes: text or vector,text"`
+	Version     string `json:"version,omitempty"`
 }
 
 type RegistryArgs struct {
@@ -1160,7 +1159,7 @@ func (s *toolSet) info(ctx context.Context, req *mcp.CallToolRequest, args InfoA
 	}
 	return nil, InfoResult{
 		Project: string(info.Project.ID), Participant: info.Participant, Language: info.Language, Search: info.Search,
-		Version: s.version, Notices: info.Notices,
+		Version: s.version,
 	}, nil
 
 }

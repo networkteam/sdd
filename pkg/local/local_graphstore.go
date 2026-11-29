@@ -13,7 +13,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/gofrs/flock"
 	app "github.com/networkteam/sdd/pkg/application"
@@ -111,38 +110,15 @@ func (s *FilesystemGraphStore) lock() (*flock.Flock, error) { return lockGraph(s
 // lockGraph serializes every writer of one graph directory, the store and the
 // Git finalizer alike.
 func lockGraph(dir string) (*flock.Flock, error) {
-	lock, err := graphLockFile(dir)
-	if err != nil {
-		return nil, err
-	}
-	if err := lock.Lock(); err != nil {
-		return nil, err
-	}
-	return lock, nil
-}
-
-func graphLockFile(dir string) (*flock.Flock, error) {
 	runtimeDir := filepath.Join(dir, ".sdd-runtime")
 	if err := os.MkdirAll(runtimeDir, 0o755); err != nil {
 		return nil, err
 	}
-	return flock.New(filepath.Join(runtimeDir, "graph.lock")), nil
-}
-
-// GraphLock is the lock of graph directory Dir that the store and the Git
-// finalizer take, for a writer outside them.
-type GraphLock struct{ Dir string }
-
-// LockGraph waits for the graph lock until ctx ends.
-func (l GraphLock) LockGraph(ctx context.Context) (release func() error, err error) {
-	lock, err := graphLockFile(l.Dir)
-	if err != nil {
+	lock := flock.New(filepath.Join(runtimeDir, "graph.lock"))
+	if err := lock.Lock(); err != nil {
 		return nil, err
 	}
-	if _, err := lock.TryLockContext(ctx, 50*time.Millisecond); err != nil {
-		return nil, err
-	}
-	return lock.Unlock, nil
+	return lock, nil
 }
 
 func graphDirectoryRevision(dir string) (string, error) {

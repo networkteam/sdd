@@ -91,9 +91,6 @@ type Handler struct {
 	stderr      io.Writer
 	now         func() time.Time
 	language    string
-
-	titleBackfillLock TitleBackfillLock
-	graphLock         GraphLock
 }
 
 // Options configures a new Handler. Zero-valued fields get sensible defaults.
@@ -119,24 +116,6 @@ type Options struct {
 	// TitleSearch shows a title call, and a repeated-title refusal, the titles
 	// of the entries nearest the entry's body; nil leaves them out.
 	TitleSearch TitleSearchOpener
-	// TitleBackfillLock keeps one background title backfill per checkout;
-	// GraphLock serializes its writes and commit with every other writer of
-	// the graph directory. BackfillTitles needs both.
-	TitleBackfillLock TitleBackfillLock
-	GraphLock         GraphLock
-}
-
-// TitleBackfillLock keeps one background title backfill running per checkout.
-type TitleBackfillLock interface {
-	// TryLockTitleBackfill takes the lock when it is free; release is nil
-	// while another backfill holds it.
-	TryLockTitleBackfill(ctx context.Context) (release func() error, err error)
-}
-
-// GraphLock serializes every writer of one graph directory across processes.
-type GraphLock interface {
-	// LockGraph waits for the graph lock until ctx ends.
-	LockGraph(ctx context.Context) (release func() error, err error)
 }
 
 // New constructs a Handler with the given options.
@@ -155,9 +134,6 @@ func New(opts Options) *Handler {
 		stderr:      opts.Stderr,
 		now:         opts.Now,
 		language:    opts.Language,
-
-		titleBackfillLock: opts.TitleBackfillLock,
-		graphLock:         opts.GraphLock,
 	}
 	if h.stderr == nil {
 		h.stderr = os.Stderr

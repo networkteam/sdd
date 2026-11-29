@@ -83,8 +83,6 @@ func serveCmd() *cli.Command {
 				return err
 			}
 			collectSessions(ctx, application, retention)
-			waitBackfill := backfillTitles(ctx, cmd, dir, sddDir, cfg, reg, runner)
-			defer waitBackfill()
 
 			transport := cmd.String("transport")
 			srv, err := mcpserver.New(mcpserver.Options{SearchSyncMode: sdd.SearchSyncAll,
@@ -379,9 +377,6 @@ func buildLocalApplication(ctx context.Context, cmd *cli.Command, graphDir, sddD
 		Dependencies: dependencies, Graph: localadapter.BranchReadStore{GraphStore: graph, Branches: targets, DefaultBranch: cfg.DefaultBranch}, Targets: targets, Branches: targets, Base: targets,
 		Embedder: embeddings, SearchIndex: optionalSearchIndex(embeddings, baseIndex),
 		LLM: runner,
-		Notices: func(context.Context) ([]string, error) {
-			return meta.TitleBackfillNotices(sddDir, cfg.Titles.Backfills())
-		},
 	})
 	if err != nil {
 		return nil, "", sdd.RequestIdentity{}, err
