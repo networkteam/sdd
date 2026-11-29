@@ -117,6 +117,7 @@ func TestUpdateCheckDue(t *testing.T) {
 		{name: "inside the interval", now: checked.Add(model.UpdateCheckInterval - time.Second), want: false},
 		{name: "interval elapsed", now: checked.Add(model.UpdateCheckInterval), want: true},
 		{name: "long ago", now: checked.Add(72 * time.Hour), want: true},
+		{name: "checked in the future", now: checked.Add(-time.Second), want: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := model.UpdateCheckDue(checked, tt.now); got != tt.want {

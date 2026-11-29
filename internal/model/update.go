@@ -70,9 +70,9 @@ func UpdateCheckApplies(running string, tap UpdateTap, executable string) bool {
 }
 
 // UpdateCheckDue reports whether a latest version fetched at checked is stale
-// at now.
+// at now. A checked time after now, left by a skewed clock, is stale too.
 func UpdateCheckDue(checked, now time.Time) bool {
-	return now.Sub(checked) >= UpdateCheckInterval
+	return checked.After(now) || now.Sub(checked) >= UpdateCheckInterval
 }
 
 // UpdateNotice is the line telling an agent that a newer release is
