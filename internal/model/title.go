@@ -53,10 +53,9 @@ func (e *Entry) Prose() string {
 // title, which takes precedence wherever an entry is named. The write path
 // calls it on every new entry once the heading passed CheckBodyTitle. No entry
 // written before that check had its heading checked, so an older entry's
-// heading is not trusted: the title backfill fills exactly the entries lacking
-// a frontmatter title, whatever their heading says, and needs no cutoff date.
-// An older sdd binary, which backfills any entry lacking one, skips a new
-// entry instead of replacing its approved heading with a generated title.
+// heading is not trusted: `sdd summarize --all` fills exactly the entries
+// lacking a frontmatter title, whatever their heading says, and needs no
+// cutoff date.
 func (e *Entry) MirrorHeadingTitle() {
 	if title, _, ok := BodyTitle(e.Content); ok {
 		e.Title = title
