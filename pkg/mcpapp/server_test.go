@@ -378,8 +378,8 @@ func newTestServerConfig(t *testing.T, findings []query.Finding, graphDir, sessi
 		}),
 		LLM: pkgllm.RunnerFunc(func(_ context.Context, request pkgllm.Request) (pkgllm.Result, error) {
 			identity := pkgllm.Identity{Provider: "test", Model: "test"}
-			if request.Purpose == pkgllm.PurposeSummarize {
-				return pkgllm.Result{Text: "Test capture entry summary.", Identity: identity}, nil
+			if request.Purpose == pkgllm.PurposeSummarize || request.Purpose == pkgllm.PurposeTitle {
+				return pkgllm.Result{Text: `{"title": "Test title", "summary": "Test capture entry summary."}`, Identity: identity}, nil
 			}
 			items := make([]map[string]string, 0, len(findings))
 			for _, finding := range findings {
@@ -550,7 +550,7 @@ func contentText(res *mcp.CallToolResult) string {
 // playback.
 func assembleReport() map[string]any {
 	return map[string]any{
-		"body": "Test capture entry: the fixture oscillation gap also shows up in integration tests. " +
+		"body": "# Draft fixture entry\n\nTest capture entry: the fixture oscillation gap also shows up in integration tests. " +
 			"This entry exists to verify the engine write path end to end.",
 		"entryKind":  "gap",
 		"layer":      "tactical",
@@ -1290,7 +1290,7 @@ func TestCaptureProcedureLoop(t *testing.T) {
 	// so the re-rendered unit is different bytes — served in full again: a
 	// confirm must never bind to an unseen description (content-hash dedup,
 	// no per-step memory; d-tac-dbk).
-	const tightened = "Test capture entry, tightened: the fixture oscillation gap also " +
+	const tightened = "# Draft fixture entry\n\nTest capture entry, tightened: the fixture oscillation gap also " +
 		"shows up in integration tests, verifying the engine write path end to end."
 	call(t, cs, "next", map[string]any{"session": session, "instance": serve.Instance, "report": map[string]any{
 		"chooser": "playback", "choice": "adjust", "userWords": "tighten the first sentence",
@@ -1507,7 +1507,7 @@ func TestEmbeddedEvaluateToCaptureHandoff(t *testing.T) {
 	// it, so one report cascades assemble → playback.
 	captureCalls++
 	call(t, cs, "next", map[string]any{"session": session, "instance": cap.Instance, "report": map[string]any{
-		"body":       "Record the teardown rough edge from the evaluation as a follow-up gap to fix next.",
+		"body":       "# Draft fixture entry\n\nRecord the teardown rough edge from the evaluation as a follow-up gap to fix next.",
 		"entryKind":  "gap",
 		"layer":      "tactical",
 		"refs":       []map[string]any{{"id": fixtureGapID, "kind": "related", "desc": "the evaluated work this follow-up sits beside"}},
@@ -1596,7 +1596,7 @@ func TestRejectedWriteKeepsConnectionUsable(t *testing.T) {
 	// (so the collect schema accepts it) yet resolves to nothing in the graph.
 	const danglingRef = "20990101-000000-s-tac-zzz"
 	call(t, cs, "next", map[string]any{"session": session, "instance": serve.Instance, "report": map[string]any{
-		"body": "Probe capture whose ref does not resolve, so the write gate rejects it. " +
+		"body": "# Draft fixture entry\n\nProbe capture whose ref does not resolve, so the write gate rejects it. " +
 			"This exists to exercise the newEntry failure path end to end.",
 		"entryKind":   "gap",
 		"layer":       "tactical",
@@ -1789,7 +1789,7 @@ func TestResumeProjectsCollectedState(t *testing.T) {
 
 	// An oversized reported value exercises the per-value cap.
 	report := assembleReport()
-	report["body"] = "Oscillation gap detail. " + strings.Repeat("z", collectedCap)
+	report["body"] = "# Draft fixture entry\n\nOscillation gap detail. " + strings.Repeat("z", collectedCap)
 
 	var serve mcpserver.ServeResult
 	call(t, cs, "start_procedure", map[string]any{
@@ -1900,7 +1900,8 @@ func TestResumeCollectedRespectsInstanceBudget(t *testing.T) {
 	// alone — it drives graph resolution, not payload size.
 	report := assembleReport()
 	big := strings.Repeat("z", valueCap)
-	report["body"] = "body: " + big
+	// Prose truncates at a line break, so the body carries its bulk in lines.
+	report["body"] = "# Draft fixture entry\n\n" + strings.Repeat("body zzzz\n", valueCap/10+1)
 	report["widenReport"] = "widen: " + big
 	report["fidelityNote"] = "fidelity: " + big
 	report["correctedSummary"] = "corrected: " + big
@@ -2053,7 +2054,7 @@ func TestParkMove(t *testing.T) {
 	call(t, cs, "start_procedure", map[string]any{
 		"session":   session,
 		"canonical": "capture",
-		"params":    map[string]any{"anchor": fixtureGapID, "body": "A draft noted for later."},
+		"params":    map[string]any{"anchor": fixtureGapID, "body": "# Draft fixture entry\n\nA draft noted for later."},
 		"label":     "noted for later",
 	}, &serve)
 

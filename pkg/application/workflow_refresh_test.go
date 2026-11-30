@@ -83,7 +83,7 @@ func TestRefreshWorkflowDiscardsFailedAppendAtUnchangedVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	rejected.armed.Store(true)
-	_, err = workflow.Advance(t.Context(), identity, sdd.WorkflowAdvanceRequest{Instance: serve.Instance, Report: map[string]any{"body": "rejected"}})
+	_, err = workflow.Advance(t.Context(), identity, sdd.WorkflowAdvanceRequest{Instance: serve.Instance, Report: map[string]any{"body": "# Draft fixture entry\n\nrejected"}})
 	var appErr *sdd.ApplicationError
 	if !errors.As(err, &appErr) || appErr.Code != sdd.ErrorSessionConflict {
 		t.Fatalf("append rejection = %v", err)
@@ -108,7 +108,7 @@ func TestRefreshWorkflowDiscardsFailedAppendAtUnchangedVersion(t *testing.T) {
 			t.Fatalf("refresh kept rejected report: %+v", open.Collected)
 		}
 	}
-	if _, err := workflow.Advance(t.Context(), identity, sdd.WorkflowAdvanceRequest{Instance: serve.Instance, Report: map[string]any{"body": "accepted"}}); err != nil {
+	if _, err := workflow.Advance(t.Context(), identity, sdd.WorkflowAdvanceRequest{Instance: serve.Instance, Report: map[string]any{"body": "# Draft fixture entry\n\naccepted"}}); err != nil {
 		t.Fatal(err)
 	}
 }

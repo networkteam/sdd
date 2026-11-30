@@ -24,7 +24,7 @@ func TestCapture_PreflightTracksSelectedStagedAttachments(t *testing.T) {
 			serve := session.Start(t, "capture", nil)
 			draft := captureDraft()
 			draft["attachments"] = []any{handle}
-			draft["body"] = "The observation has a [full record]({{attachments}}/record.md)."
+			draft["body"] = "# Proctest fixture entry\n\nThe observation has a [full record]({{attachments}}/record.md)."
 			session.Report(t, serve.Instance, draft)
 			serve = session.Answer(t, serve.Instance, "playback", "confirm", nil, "capture it")
 			proctest.RequireStep(t, serve, "reviseOrOverride")

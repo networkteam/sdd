@@ -25,13 +25,16 @@ framing: |
 
   ## Recent graph movement
 
-    20260828-160000-s-prc-rfk process fact signal The reference kinds connect entries: a ref is a contextual pointer with no status effect, written on the source naming why it points at its target — with each kind's direction, when it applies over a sharper or weaker neighbor, and the calibration that keeps related a floor rather than a default and a terminal done never "addressed".
-    20260818-120000-s-prc-dsc process fact signal The tests that settle an entry's kind when two compete, sorted by the drafter's situation rather than by pair: what was noticed sorts by what is owed and what changed, a commitment by how it ends, a person by frame, structure by the strip test — each test stated once, with the guards that keep it honest.
-    20260818-110500-s-prc-ann process fact signal The annotation kind adds no proposition of its own — it lays topic labels over entries already written so a thread becomes findable in one pull: membership binary and indistinguishable from tagging at capture, the references as the member set, labels the payload — reused before minted, near-permanent once minted — an empty body a correct shape, and open indefinitely its resting state.
-    20260818-110400-s-prc-asp process fact signal The aspiration kind records a decision on a perpetual direction the work is pulled toward — binding no single piece of work, judged as degree of alignment rather than pass or fail, argued into being between the people involved rather than derived from the record, one pull among several held in tension — and never completed, only retired by an evolved successor or an entry carrying why it stopped holding.
-    20260818-110300-s-prc-foc process fact signal The focus kind records a decision naming what the project is advancing right now and who carries each piece — targets are existing entries whose content stays theirs, engagement is plural by design, and what the period sets down is the negotiated half only dialogue produces — ending superseded when priorities shift or closed by a done signal when the period ran its course, with no check arbitrating which.
-    20260818-110200-s-prc-dsp process fact signal The activity kind records a commitment that one specific piece of work happens — its choosing already settled before the entry, its shape known from the plan it runs under, its references, or its own words — stating when it counts as finished and what it leaves behind, closed by the done that records the act.
-  (cut for size: kept 2493 of 4167 bytes — pull the rest: rank(by(date)):n(10):brief:as-list:name("Recent graph movement"))
+    20260828-160000-s-prc-rfk process fact signal Connecting entries — the reference kinds
+    20260818-120000-s-prc-dsc process fact signal Telling the kinds apart — choosing a kind
+    20260818-110500-s-prc-ann process fact signal Making a thread findable — the annotation kind
+    20260818-110400-s-prc-asp process fact signal Orienting the work — the aspiration kind
+    20260818-110300-s-prc-foc process fact signal Declaring current attention — the focus kind
+    20260818-110200-s-prc-dsp process fact signal Dispatching a piece of work — the activity kind
+    20260818-110100-s-prc-rol process fact signal Granting a part — the role kind
+    20260818-110000-s-prc-act process fact signal Declaring a participant — the actor kind
+    20260818-100000-s-prc-spc process fact signal Specifying an outcome — the plan kind
+    20260817-100000-s-prc-qry process fact signal Querying for input — the question kind
 
   Graph health: 2 warning(s), 0 unreadable entry/entries.
   20260601-100000-s-tac-aaa: participant "Tester" does not match any actor canonical in the graph
@@ -129,7 +132,10 @@ open_instances:
     step: junction
   -
     collected:
-      body: Test capture entry: the fixture oscillation gap also shows up in integration tests. This entry exists to verify the engine write path end to end.
+      body: |
+        # Draft fixture entry
+
+        Test capture entry: the fixture oscillation gap also shows up in integration tests. This entry exists to verify the engine write path end to end.
       confidence: low
       entryKind: gap
       layer: tactical

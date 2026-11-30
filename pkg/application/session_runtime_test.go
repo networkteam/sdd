@@ -91,7 +91,7 @@ func TestCreateEntryResolvesConcreteDefaultWithoutCWDAndReleasesAroundLLM(t *tes
 			if request.Purpose == pkgllm.PurposePreflight {
 				return pkgllm.Result{Text: `{"findings":[]}`, Identity: identity}, nil
 			}
-			return pkgllm.Result{Text: "Concrete target resolution is independent of cwd.", Identity: identity}, nil
+			return pkgllm.Result{Text: `{"title": "Test title", "summary": "Concrete target resolution is independent of cwd."}`, Identity: identity}, nil
 		}),
 	})
 	if err != nil {
@@ -105,7 +105,7 @@ func TestCreateEntryResolvesConcreteDefaultWithoutCWDAndReleasesAroundLLM(t *tes
 	binding := openBinding(t, sessions, identity.Subject, "create-default")
 	t.Chdir(t.TempDir())
 	draft := identifiedCaptureDraft(binding, 1, sdd.EntryDraft{
-		Kind: "fact", Layer: "tactical", Body: "Concrete target resolution must remain independent of the process working directory.", Confidence: "high",
+		Kind: "fact", Layer: "tactical", Body: "# Draft fixture entry\n\nConcrete target resolution must remain independent of the process working directory.", Confidence: "high",
 		Topics: []string{"implementation/engine"}, Index: &sdd.FactIndex{Title: "Concrete target resolution", Topic: "implementation/engine"},
 	})
 	created, err := preflightAndCreateEntry(t, application, identity, binding, draft)

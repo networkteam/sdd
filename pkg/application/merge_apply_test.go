@@ -28,7 +28,7 @@ func TestInterleavedCapturesBothLand(t *testing.T) {
 				<-release
 				return pkgllm.Result{Text: `{"findings":[]}`, Identity: identity}, nil
 			}
-			return pkgllm.Result{Text: "Interleaved capture summary.", Identity: identity}, nil
+			return pkgllm.Result{Text: `{"title": "Test title", "summary": "Interleaved capture summary."}`, Identity: identity}, nil
 		}),
 	})
 	bindings := make([]sdd.SessionBinding, captures)
@@ -44,7 +44,7 @@ func TestInterleavedCapturesBothLand(t *testing.T) {
 	for i := range bindings {
 		go func(n int) {
 			draft := identifiedCaptureDraft(bindings[n], uint64(n+1), sdd.EntryDraft{
-				Kind: "gap", Layer: "tactical", Body: fmt.Sprintf("Interleaved capture body %d.", n), Confidence: "high",
+				Kind: "gap", Layer: "tactical", Body: fmt.Sprintf("# Interleaved capture number %d\n\nInterleaved capture body %d.", n, n), Confidence: "high",
 			})
 			created, err := preflightAndCreateEntry(t, f.app, f.identity, bindings[n], draft)
 			results <- outcome{id: created.EntryID, err: err}

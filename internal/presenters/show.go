@@ -26,6 +26,10 @@ type ShowOptions struct {
 	// (terminal columns). Zero falls back to a sensible default. Ignored by
 	// the plain renderer, which never reflows the body.
 	Width int
+	// OmitHeadedTitle leaves the envelope's title out when the body opens
+	// with a title heading, which names the entry there; agent-facing show
+	// sets it so the title is not read twice.
+	OmitHeadedTitle bool
 }
 
 // RenderShow writes the plain-markdown show output for a ShowResult. Each group
@@ -49,12 +53,18 @@ func RenderShow(w io.Writer, result *query.ShowResult, opts ShowOptions) {
 func renderShowGroup(w io.Writer, g query.ShowGroup, opts ShowOptions) {
 	writeEnvelope(w, g, opts)
 	fmt.Fprintln(w)
-	// Top-level `# body` heading with the body demoted beneath it, so an
-	// embedded heading never sits level with the section containing it
-	// (d-cpt-5wv).
-	fmt.Fprintln(w, "# body")
+	// The body sits under one top-level heading with its own headings demoted
+	// beneath it, so none sits level with the section containing it
+	// (d-cpt-5wv): its title heading where it opens with one, else `# body`.
+	content := g.Primary.Content
+	if title, rest, headed := model.BodyTitle(content); headed {
+		fmt.Fprintln(w, "# "+title)
+		content = rest
+	} else {
+		fmt.Fprintln(w, "# body")
+	}
 	fmt.Fprintln(w)
-	fmt.Fprintln(w, mdcompose.DemoteTo(g.Primary.Content, bodyHeadingLevel))
+	fmt.Fprintln(w, mdcompose.DemoteTo(content, bodyHeadingLevel))
 
 	if len(g.Upstream) > 0 || len(g.UpstreamTruncated) > 0 {
 		fmt.Fprintln(w)
@@ -108,6 +118,7 @@ type showEnvelope struct {
 	Type         string           `yaml:"type"`
 	Kind         string           `yaml:"kind,omitempty"`
 	Layer        string           `yaml:"layer"`
+	Title        string           `yaml:"title,omitempty"`
 	Confidence   string           `yaml:"confidence,omitempty"`
 	Intent       string           `yaml:"intent,omitempty"`
 	Participants []string         `yaml:"participants,omitempty"`
@@ -137,6 +148,7 @@ func writeEnvelope(w io.Writer, g query.ShowGroup, opts ShowOptions) {
 		Type:         e.TypeLabel(),
 		Layer:        e.LayerLabel(),
 		Kind:         string(e.Kind),
+		Title:        e.Title,
 		Confidence:   e.Confidence,
 		Intent:       string(e.Intent),
 		Participants: e.Participants,
@@ -161,6 +173,9 @@ func writeEnvelope(w io.Writer, g query.ShowGroup, opts ShowOptions) {
 	}
 	if opts.WithSummary {
 		env.Summary = e.Summary
+	}
+	if _, _, headed := model.BodyTitle(e.Content); headed && opts.OmitHeadedTitle {
+		env.Title = ""
 	}
 
 	data, _ := yaml.Marshal(&env)

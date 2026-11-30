@@ -11,7 +11,7 @@ func TestCreateEntry_RequiresIntentOnDirective(t *testing.T) {
 	f := newWriteFixture(t)
 	draft := f.identifiedDraft(sdd.EntryDraft{
 		Kind: "directive", Layer: "tactical", Confidence: "high",
-		Body: "A directive drafted without intent.",
+		Body: "# Draft fixture entry\n\nA directive drafted without intent.",
 	})
 	_, err := f.app.CreateEntry(t.Context(), f.identity, "example", f.binding, draft)
 	validationErrorMentions(t, err, "intent")
@@ -21,7 +21,7 @@ func TestCreateEntry_RejectsIntentOnNonDirective(t *testing.T) {
 	f := newWriteFixture(t)
 	draft := f.identifiedDraft(sdd.EntryDraft{
 		Kind: "gap", Layer: "tactical", Intent: "pending", Confidence: "high",
-		Body: "A gap carrying a stray intent.",
+		Body: "# Draft fixture entry\n\nA gap carrying a stray intent.",
 	})
 	_, err := f.app.CreateEntry(t.Context(), f.identity, "example", f.binding, draft)
 	validationErrorMentions(t, err, "intent")
@@ -31,7 +31,7 @@ func TestCreateEntry_RejectsClassOnNonProcedure(t *testing.T) {
 	f := newWriteFixture(t)
 	draft := f.identifiedDraft(sdd.EntryDraft{
 		Kind: "gap", Layer: "tactical", Class: "shell", Confidence: "high",
-		Body: "A gap carrying a stray class.",
+		Body: "# Draft fixture entry\n\nA gap carrying a stray class.",
 	})
 	_, err := f.app.CreateEntry(t.Context(), f.identity, "example", f.binding, draft)
 	validationErrorMentions(t, err, "class")
@@ -42,7 +42,7 @@ func TestCreateEntry_ShellProcedureIsCapturable(t *testing.T) {
 	draft := f.identifiedDraft(sdd.EntryDraft{
 		Kind: "procedure", Layer: "process", Confidence: "high",
 		Canonical: "test-shell", Class: "shell",
-		Body: "A shell procedure captured through the engine.",
+		Body: "# Draft fixture entry\n\nA shell procedure captured through the engine.",
 	})
 	result, err := f.app.CreateEntry(t.Context(), f.identity, "example", f.binding, draft)
 	if err != nil || result.EntryID == "" {
@@ -58,7 +58,7 @@ func TestCreateEntry_RejectsEmptyKind(t *testing.T) {
 	f := newWriteFixture(t)
 	draft := f.identifiedDraft(sdd.EntryDraft{
 		Layer: "tactical", Confidence: "high",
-		Body: "A draft with no kind must not become a kindless signal.",
+		Body: "# Draft fixture entry\n\nA draft with no kind must not become a kindless signal.",
 	})
 	_, err := f.app.CreateEntry(t.Context(), f.identity, "example", f.binding, draft)
 	if err == nil || !strings.Contains(err.Error(), "kind is required") {
@@ -88,7 +88,7 @@ func TestCreateEntry_ProcedureSpecRoundTrips(t *testing.T) {
 	draft := f.identifiedDraft(sdd.EntryDraft{
 		Kind: "procedure", Layer: "process", Confidence: "high",
 		Canonical: "test-move", ProcedureSpec: spec,
-		Body: "A move captured with its workflow.\n\n## unit: examine\n\nExamine.",
+		Body: "# Draft fixture entry\n\nA move captured with its workflow.\n\n## unit: examine\n\nExamine.",
 	})
 	result, err := f.app.CreateEntry(t.Context(), f.identity, "example", f.binding, draft)
 	if err != nil || result.EntryID == "" {
@@ -105,7 +105,7 @@ func TestCreateEntry_RejectsSpecOnNonProcedure(t *testing.T) {
 	draft := f.identifiedDraft(sdd.EntryDraft{
 		Kind: "gap", Layer: "tactical", Confidence: "high",
 		ProcedureSpec: map[string]any{"steps": []any{map[string]any{"id": "x"}}},
-		Body:          "A gap carrying a stray workflow declaration.",
+		Body:          "# Draft fixture entry\n\nA gap carrying a stray workflow declaration.",
 	})
 	_, err := f.app.CreateEntry(t.Context(), f.identity, "example", f.binding, draft)
 	validationErrorMentions(t, err, "procedureSpec")
@@ -116,7 +116,7 @@ func TestCreateEntry_RejectsUnknownSpecSection(t *testing.T) {
 	draft := f.identifiedDraft(sdd.EntryDraft{
 		Kind: "procedure", Layer: "process", Confidence: "high",
 		Canonical: "test-typo", ProcedureSpec: map[string]any{"stepps": []any{map[string]any{"id": "x"}}},
-		Body: "A procedure whose workflow declares a typo'd section.",
+		Body: "# Draft fixture entry\n\nA procedure whose workflow declares a typo'd section.",
 	})
 	_, err := f.app.CreateEntry(t.Context(), f.identity, "example", f.binding, draft)
 	validationErrorMentions(t, err, "procedureSpec")
@@ -127,7 +127,7 @@ func TestCreateEntry_RejectsSpecWithoutSteps(t *testing.T) {
 	draft := f.identifiedDraft(sdd.EntryDraft{
 		Kind: "procedure", Layer: "process", Confidence: "high",
 		Canonical: "test-stepless", ProcedureSpec: map[string]any{"state": map[string]any{"synthesis": map[string]any{"type": "text"}}},
-		Body: "A procedure whose workflow declares no steps.",
+		Body: "# Draft fixture entry\n\nA procedure whose workflow declares no steps.",
 	})
 	_, err := f.app.CreateEntry(t.Context(), f.identity, "example", f.binding, draft)
 	validationErrorMentions(t, err, "procedureSpec")

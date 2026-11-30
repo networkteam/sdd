@@ -18,15 +18,23 @@ type GuideFinding struct {
 	Severity  string
 }
 
+// WritingGuideResult is a writing guide run: its findings, and the error of the
+// search for the nearest titles when it failed and the guide ran without them.
+type WritingGuideResult struct {
+	Findings         []GuideFinding
+	NearestTitlesErr error
+}
+
 // WritingGuideCheck runs the writing guide against a draft in isolation — the
 // pre-playback half of the capture-guide architecture (d-cpt-20r). The draft's
 // own fields feed the prompt and refs stay unresolved, because the guide's
-// scope is the entry as a stranger reads it. The single exception is the
-// draft's closure edges, described one summary sentence deep: which act an
-// entry performs is not inferable from the body alone, and a guide that cannot
-// see it misreads correct entries (s-tac-fu8). Findings are drafting input for
-// the dialogue, never a gate.
-func (a *Application) WritingGuideCheck(ctx context.Context, identity RequestIdentity, project ProjectID, draft EntryDraft) ([]GuideFinding, error) {
+// scope is the entry as a stranger reads it. Two exceptions: the draft's
+// closure edges, described one summary sentence deep, since which act an
+// entry performs is not inferable from the body alone and a guide that cannot
+// see it misreads correct entries (s-tac-fu8); and the titles of the entries
+// nearest the body, which the title must be told apart from. Findings are
+// drafting input for the dialogue, never a gate.
+func (a *Application) WritingGuideCheck(ctx context.Context, identity RequestIdentity, project ProjectID, draft EntryDraft) (*WritingGuideResult, error) {
 	_, runtime, err := a.resolve(ctx, identity, project, AccessRead)
 	if err != nil {
 		return nil, err
@@ -51,9 +59,9 @@ func (a *Application) WritingGuideCheck(ctx context.Context, identity RequestIde
 	entry.Closes = append([]string(nil), draft.Closes...)
 	entry.Supersedes = append([]string(nil), draft.Supersedes...)
 
-	// The snapshot serves two reads: closure targets, and the reference facts
-	// the prompt renders from the graph (type-system overview plus the drafted
-	// kind's authoring fact).
+	// The snapshot serves three reads: closure targets, the nearest titles,
+	// and the reference facts the prompt renders from the graph (type-system
+	// overview plus the drafted kind's authoring fact).
 	snapshot, err := a.snapshotWithDependencies(ctx, identity, runtime)
 	if err != nil {
 		return nil, err
@@ -71,8 +79,10 @@ func (a *Application) WritingGuideCheck(ctx context.Context, identity RequestIde
 		closureTargets = snapshot.graph.ClosureTargets(entry)
 	}
 
+	nearest, nearestErr := runtime.similarTitles(ctx, snapshot, runtime.options.Graph, entry)
+
 	finder := finders.New(finders.Options{WritingGuideRunner: runtime.options.LLM})
-	result, err := finder.WritingGuide(ctx, snapshot.graph, query.WritingGuideQuery{Entry: entry, ClosureTargets: closureTargets})
+	result, err := finder.WritingGuide(ctx, snapshot.graph, query.WritingGuideQuery{Entry: entry, ClosureTargets: closureTargets, NearestTitles: nearest})
 	if err != nil {
 		return nil, fmt.Errorf("writing guide: %w", err)
 	}
@@ -80,5 +90,5 @@ func (a *Application) WritingGuideCheck(ctx context.Context, identity RequestIde
 	for _, f := range result.Findings {
 		findings = append(findings, GuideFinding{Reasoning: f.Reasoning, Axis: f.Axis, Quote: f.Quote, Repair: f.Repair, Severity: string(f.Severity)})
 	}
-	return findings, nil
+	return &WritingGuideResult{Findings: findings, NearestTitlesErr: nearestErr}, nil
 }
