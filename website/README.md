@@ -11,6 +11,10 @@ devbox run docs:build
 
 The build emits the static site to `website/dist/`. The GitHub Pages workflow publishes it at `https://networkteam.github.io/sdd/`.
 
+## Writing pages
+
+Readers work with SDD through their agent. Describe what they see and do in the dialogue, and name a CLI command where the reader runs it, on pages about the CLI or for a step the agent does not cover. Leave out how the CLI renders something when the page is not about the CLI.
+
 ## Entry kind cards
 
 [`src/content/docs/reference/entry-kinds.md`](src/content/docs/reference/entry-kinds.md) has one card per entry kind. A card restates for people what the shipped base facts tell an agent drafting an entry. Cards are written, not generated, and every card element traces to a source:
@@ -54,7 +58,7 @@ To check for drift, diff the facts since the cards last changed, `git log -p <ca
 
 ## Entry structure page
 
-[`src/content/docs/reference/entry-structure.mdx`](src/content/docs/reference/entry-structure.mdx) explains every part of an entry; for the kind it shows the kind tiles and links to the cards. Like the cards, it is written, not generated, and every section traces to a source. It addresses people who work through an agent, so it names CLI commands only where no agent-side wording fits:
+[`src/content/docs/reference/entry-structure.mdx`](src/content/docs/reference/entry-structure.mdx) explains every part of an entry; for the kind it shows the kind tiles and links to the cards. Like the cards, it is written, not generated, and every section traces to a source:
 
 | Section | Source |
 | --- | --- |
