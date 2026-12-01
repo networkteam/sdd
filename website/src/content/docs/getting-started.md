@@ -180,4 +180,4 @@ Ask your agent in plain words; it recommends the right move:
 - Agreed work runs as an implementation, which ends with a done entry citing the commits.
 - Finished work can be evaluated, and the graph can be groomed of entries that are resolved but still open.
 
-[Working modes](/sdd/working-modes/) describes each move. To look up what an entry kind is for, see [Entry kinds](/sdd/reference/entry-kinds/); for every setting, see [Configuration](/sdd/reference/configuration/). For where SDD is heading, see the [Vision](/sdd/vision/landscape/).
+[Working modes](/sdd/working-modes/) describes each move. To look up what an entry kind is for, see [Entry kinds](/sdd/reference/entry-kinds/); for what each part of an entry means, [Entry structure](/sdd/reference/entry-structure/); for every setting, see [Configuration](/sdd/reference/configuration/). For where SDD is heading, see the [Vision](/sdd/vision/landscape/).
