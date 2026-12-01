@@ -26,6 +26,9 @@ type ShowOptions struct {
 	// (terminal columns). Zero falls back to a sensible default. Ignored by
 	// the plain renderer, which never reflows the body.
 	Width int
+	// AttachmentPaths renders attachments as paths below the graph directory
+	// instead of names, for a reader that opens the files itself (the CLI).
+	AttachmentPaths bool
 }
 
 // RenderShow writes the plain-markdown show output for shown entries. Each
@@ -128,6 +131,18 @@ type showEnvelope struct {
 	Summary      string               `yaml:"summary,omitempty"`
 }
 
+func envelopeAttachments(e types.GraphEntry, opts ShowOptions) []string {
+	dir, err := model.AttachDirRelPath(e.ID)
+	if !opts.AttachmentPaths || err != nil {
+		return e.Attachments
+	}
+	out := make([]string, len(e.Attachments))
+	for i, name := range e.Attachments {
+		out[i] = dir + "/" + name
+	}
+	return out
+}
+
 func writeEnvelope(w io.Writer, e types.GraphEntry, opts ShowOptions) {
 	env := showEnvelope{
 		ID:           e.DisplayID,
@@ -146,7 +161,7 @@ func writeEnvelope(w io.Writer, e types.GraphEntry, opts ShowOptions) {
 		Refs:         envelopeRefs(e.Refs),
 		Closes:       e.Closes,
 		Supersedes:   e.Supersedes,
-		Attachments:  e.Attachments,
+		Attachments:  envelopeAttachments(e, opts),
 		Status:       statusValue(e.Status),
 		Time:         e.Created.Format("2006-01-02 15:04:05"),
 	}

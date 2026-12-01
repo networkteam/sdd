@@ -568,7 +568,7 @@ func showCmd() *cli.Command {
 				return err
 			}
 			entries := result.Structured()
-			opts := presenters.ShowOptions{WithSummary: cmd.Bool("with-summary")}
+			opts := presenters.ShowOptions{WithSummary: cmd.Bool("with-summary"), AttachmentPaths: true}
 
 			// Renderer selection: an explicit --format text, NO_COLOR, or a
 			// non-terminal stdout all take the plain markdown renderer; an
