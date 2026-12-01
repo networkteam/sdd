@@ -54,22 +54,22 @@ To check for drift, diff the facts since the cards last changed, `git log -p <ca
 
 ## Entry structure page
 
-[`src/content/docs/reference/entry-structure.md`](src/content/docs/reference/entry-structure.md) explains every part of an entry except its kind. Like the kind cards, it is written, not generated, and every section traces to a source:
+[`src/content/docs/reference/entry-structure.mdx`](src/content/docs/reference/entry-structure.mdx) explains every part of an entry; for the kind it shows the kind tiles and links to the cards. Like the cards, it is written, not generated, and every section traces to a source. It addresses people who work through an agent, so it names CLI commands only where no agent-side wording fits:
 
 | Section | Source |
 | --- | --- |
 | Header example | Written fresh, in the field order of `showEnvelope` in `internal/presenters/show.go` |
 | ID and time | `ParseID`, `GenerateIDAt` and `RandomSuffix` in `internal/model/entry.go`, the suffix length in `internal/handlers/handler_new_entry.go`; `ParseEntry` takes the time from the ID |
-| Type and kind | The entry kinds page |
-| Layer | The five one-liners of the type overview; the layer remarks in the gap, fact, insight, question, aspiration and focus facts; `processPinnedKinds` in `internal/model/construction.go`. Examples written fresh |
+| Type and kind | The type overview's opening; the tiles are `KindOverview` with `cardsHref`, fed by `src/components/kinds/kinds.ts` |
+| Layer | The five one-liners of the type overview; the layer remarks in the gap, fact, insight, question, aspiration and focus facts; `processPinnedKinds` in `internal/model/construction.go`. Examples written fresh, as something a person says |
 | Confidence | The values in `TypeConfidence` (`internal/engine/types.go`); the scale in the capture procedure's assemble unit; the confidence remarks in the gap, fact, insight, aspiration and role facts |
 | Participants | The capture procedure's participants lane and the directive `20261106-174926-d-cpt-kx0` |
-| Topics | `internal/model/topic_path.go` for the path rule, case and prefix matching; the capture procedure's topics lane; `EffectiveTopics` in `internal/model/focus.go` |
-| Summary | `internal/llmops/summary_templates/`; the capture procedure's verifySummary unit; `sdd show --with-summary` and `sdd summarize` |
+| Topics | `internal/model/topic_path.go` for the path rule, case and prefix matching (`HasPrefix`); the capture procedure's topics lane; `EffectiveTopics` in `internal/model/focus.go`. Tree written fresh |
+| Summary | `internal/llmops/summary_templates/`; the capture procedure's verifySummary unit; `sdd summarize` |
 | References | The reference-kind fact (`refkinds.md`), kind by kind, with the pairs `surfaces`/`surfaced-by` and `depends-on`/`required-by` together. Examples written fresh |
 | Closes and supersedes | `validateCloses`, `validateSupersedes` and the cross-repository lifecycle check in `internal/model/graph.go`; the directive `20260820-151100-d-cpt-304`, which sets the three refused closes |
-| Status | `DerivedStatus` in `internal/model/status.go`; `formatStatusTrailValue` in `internal/presenters/presenters.go` |
-| Attachments | The capture procedure's attachments lane; `showEnvelope` |
+| Status | `DerivedStatus` in `internal/model/status.go`; the `--include-superseded` flag of `sdd search` |
+| Attachments | The capture procedure's attachments lane; attachment chunks in the search index |
 | Kind-specific fields | The `frontmatter` struct in `internal/model/entry.go`; one line per field, linking the kind's card |
 
 The capture procedure is `internal/baseprocedures/entries/20260703-094500-d-prc-cap.md`; the facts are listed under [Entry kind cards](#entry-kind-cards).
@@ -81,7 +81,7 @@ To check for drift, diff the sources since the page last changed and reread each
 ```sh
 git log -p <page-commit>.. -- internal/basefacts/ internal/baseprocedures/entries/20260703-094500-d-prc-cap.md \
   internal/model/entry.go internal/model/construction.go internal/model/graph.go internal/model/status.go \
-  internal/model/topic_path.go internal/model/focus.go internal/presenters/show.go internal/presenters/presenters.go \
+  internal/model/topic_path.go internal/model/focus.go internal/presenters/show.go \
   internal/llmops/summary_templates/ internal/engine/types.go
 ```
 
