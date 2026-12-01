@@ -31,6 +31,9 @@ func (a *Application) Changes(ctx context.Context, identity RequestIdentity, pro
 	}
 	defer to.releaseInto(&err)
 	diff := model.DiffGraphs(from.snapshot.graph, to.snapshot.graph)
+	if err := checkChangesSize(diff); err != nil {
+		return ChangesResult{}, err
+	}
 	return ChangesResult{
 		Project: runtime.options.Project, From: from.snapshot.Revision(), To: to.snapshot.Revision(),
 		Added: diff.Added, StatusChanged: diff.StatusChanged, SummaryChanged: diff.SummaryChanged,

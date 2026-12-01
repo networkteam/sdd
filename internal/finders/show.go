@@ -57,6 +57,8 @@ func (gf *GraphFinder) Show(q query.ShowQuery) (*query.ShowResult, error) {
 			Downstream:           tree.Downstream,
 			UpstreamTruncated:    tree.UpstreamTruncated,
 			DownstreamTruncated:  tree.DownstreamTruncated,
+			UpstreamTotal:        tree.UpstreamTotal,
+			DownstreamTotal:      tree.DownstreamTotal,
 		})
 	}
 

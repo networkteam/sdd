@@ -1,6 +1,10 @@
 package application
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/networkteam/sdd/internal/model"
+)
 
 // Upper bounds on what one read may ask for, so an external caller cannot
 // make a single request load or serialize an unbounded part of the graph.
@@ -19,6 +23,9 @@ const (
 	MaxSearchTerms       = 20
 	MaxSearchTermBytes   = 500
 	MaxSearchPhraseBytes = 2000
+
+	// MaxChanges bounds the IDs a Changes result lists, over all three lists.
+	MaxChanges = 1000
 )
 
 func checkShowLimits(request ShowRequest) error {
@@ -58,6 +65,13 @@ func checkSearchLimits(request SearchRequest) error {
 		return err
 	}
 	return checkTerms(request.Terms)
+}
+
+func checkChangesSize(diff model.GraphDiff) error {
+	if n := len(diff.Added) + len(diff.StatusChanged) + len(diff.SummaryChanged); n > MaxChanges {
+		return &ApplicationError{Code: ErrorTooManyChanges, Message: fmt.Sprintf("sdd: %d changes exceed the maximum of %d", n, MaxChanges)}
+	}
+	return nil
 }
 
 func checkTerms(terms []string) error {

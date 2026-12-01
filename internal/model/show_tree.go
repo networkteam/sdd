@@ -86,6 +86,10 @@ type ShowTree struct {
 	// entirely — the direction-level honest frontier.
 	UpstreamTruncated   []TruncatedRef
 	DownstreamTruncated []TruncatedRef
+	// UpstreamTotal and DownstreamTotal count the primary's direct refs per
+	// direction, whatever depth, deduplication and budget left in the tree.
+	UpstreamTotal   int
+	DownstreamTotal int
 }
 
 // ShowTreeBudget is defined in pkg/application/types — the exported surface
@@ -134,6 +138,8 @@ func (g *Graph) BuildShowTreeBounded(id string, upDepth, downDepth int, budget S
 		return nil
 	}
 	key := owner.nodeKeyFor(e)
+	upChildren := upstreamChildren(e)
+	downChildren := owner.downstreamChildren(e.ID)
 
 	// Upstream: expand primary's children (refs/closes/supersedes) directly.
 	// The primary itself is rendered separately by the presenter.
@@ -142,7 +148,7 @@ func (g *Graph) BuildShowTreeBounded(id string, upDepth, downDepth int, budget S
 	if upDepth > 0 {
 		w := &treeWalk{budget: budget}
 		upVisited := map[string]bool{key: true} // mark primary visited to prevent cycles back to it
-		upstream, upstreamCut = owner.expandDirection(upstreamChildren(e), w, upVisited, rendered, func(child childEdge, visited map[string]bool) []ShowTreeItem {
+		upstream, upstreamCut = owner.expandDirection(upChildren, w, upVisited, rendered, func(child childEdge, visited map[string]bool) []ShowTreeItem {
 			return owner.buildUpstream(child.id, 1, child.relations, child.refKind, child.refDesc, upDepth, w, visited, rendered, primaries)
 		})
 	}
@@ -152,7 +158,7 @@ func (g *Graph) BuildShowTreeBounded(id string, upDepth, downDepth int, budget S
 	if downDepth > 0 {
 		w := &treeWalk{budget: budget}
 		downVisited := map[string]bool{key: true}
-		downstream, downstreamCut = owner.expandDirection(owner.downstreamChildren(e.ID), w, downVisited, rendered, func(child childEdge, visited map[string]bool) []ShowTreeItem {
+		downstream, downstreamCut = owner.expandDirection(downChildren, w, downVisited, rendered, func(child childEdge, visited map[string]bool) []ShowTreeItem {
 			return owner.buildDownstream(child.id, 1, child.relations, child.refKind, child.refDesc, downDepth, w, visited, rendered, primaries)
 		})
 	}
@@ -174,6 +180,8 @@ func (g *Graph) BuildShowTreeBounded(id string, upDepth, downDepth int, budget S
 		Downstream:           downstream,
 		UpstreamTruncated:    upstreamCut,
 		DownstreamTruncated:  downstreamCut,
+		UpstreamTotal:        len(upChildren),
+		DownstreamTotal:      len(downChildren),
 	}
 }
 

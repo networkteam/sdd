@@ -34,6 +34,9 @@ const (
 	// ErrorEntryNotFound refuses a read naming an ID that matches no entry;
 	// ApplicationError.EntryID names it.
 	ErrorEntryNotFound ErrorCode = "entry_not_found"
+	// ErrorTooManyChanges refuses a Changes read whose diff exceeds
+	// MaxChanges; the caller reloads the graph instead.
+	ErrorTooManyChanges ErrorCode = "too_many_changes"
 )
 
 type ApplicationError struct {

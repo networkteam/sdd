@@ -48,8 +48,12 @@ func revisionStore(t *testing.T) (sdd.GraphStore, *[]sdd.SnapshotReadQuery) {
 		revisionDoc(revFact, "fact", "conceptual", "Fact alpha", map[string]any{"refs": []any{map[string]any{"id": revGap, "kind": "related"}}}),
 		revisionDoc(revDone, "done", "tactical", "Done gamma", map[string]any{"refs": []any{map[string]any{"id": revPlan, "kind": "addresses"}}, "closes": []any{revGap}}),
 	}
+	big := slices.Clone(r2)
+	for i := range sdd.MaxChanges + 1 {
+		big = append(big, revisionDoc(fmt.Sprintf("20260102-1%d%02d%02d-s-tac-b%02d", i/3600, i/60%60, i%60, i%100), "gap", "tactical", "Gap", nil))
+	}
 	snapshots := map[string]*sdd.Snapshot{}
-	for rev, docs := range map[string][]sdd.EntryDocument{"r1": r1, "r2": r2} {
+	for rev, docs := range map[string][]sdd.EntryDocument{"r1": r1, "r2": r2, "big": big} {
 		s, err := sdd.BuildSnapshot(t.Context(), sdd.SnapshotData{Project: "base", Revision: rev, Entries: docs})
 		if err != nil {
 			t.Fatal(err)
@@ -357,6 +361,15 @@ func TestReadsRejectRequestsAboveTheirBounds(t *testing.T) {
 		if err := read(); !errors.As(err, &appErr) || appErr.Code != sdd.ErrorInvalidArgument {
 			t.Errorf("%s = %v", name, err)
 		}
+	}
+}
+
+func TestChangesRefusesDiffsAboveTheirBound(t *testing.T) {
+	app, _ := revisionApp(t)
+	_, err := app.Changes(t.Context(), reader, "base", sdd.ChangesRequest{From: "r2", To: "big"})
+	var appErr *sdd.ApplicationError
+	if !errors.As(err, &appErr) || appErr.Code != sdd.ErrorTooManyChanges {
+		t.Errorf("changes above the bound = %v", err)
 	}
 }
 

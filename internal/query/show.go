@@ -51,6 +51,8 @@ type ShowGroup struct {
 	// budget frontier from the tree build.
 	UpstreamTruncated   []model.TruncatedRef
 	DownstreamTruncated []model.TruncatedRef
+	UpstreamTotal       int
+	DownstreamTotal     int
 }
 
 // ShowResult is the structured output for a ShowQuery — one group per primary.
@@ -75,8 +77,8 @@ func (r *ShowResult) Structured() []types.ShownEntry {
 			Downstream:          model.StructuredTreeItems(group.Downstream),
 			UpstreamTruncated:   model.StructuredTruncatedRefs(group.UpstreamTruncated),
 			DownstreamTruncated: model.StructuredTruncatedRefs(group.DownstreamTruncated),
-			UpstreamTotal:       model.DirectRefCount(group.Upstream, group.UpstreamTruncated),
-			DownstreamTotal:     model.DirectRefCount(group.Downstream, group.DownstreamTruncated),
+			UpstreamTotal:       group.UpstreamTotal,
+			DownstreamTotal:     group.DownstreamTotal,
 		})
 	}
 	return out

@@ -175,10 +175,24 @@ func TestStructuredEntryCarriesEnvelopeFields(t *testing.T) {
 	}
 }
 
-func TestDirectRefCountIncludesTruncated(t *testing.T) {
-	items := []model.ShowTreeItem{{Depth: 1}, {Depth: 2}, {Depth: 1}}
-	if n := model.DirectRefCount(items, []model.TruncatedRef{{ID: "x"}}); n != 3 {
-		t.Errorf("direct refs = %d, want 3", n)
+func TestShowTreeTotalsCountDirectRefsAtAnyDepth(t *testing.T) {
+	a := readEntry(t, "20260101-100000-s-tac-aaa", model.KindGap)
+	b := readEntry(t, "20260101-100001-s-tac-bbb", model.KindGap)
+	c := readEntry(t, "20260101-100002-d-tac-ccc", model.KindDirective, refs(a.ID, b.ID))
+	d := readEntry(t, "20260101-100003-s-tac-ddd", model.KindGap, refs(c.ID))
+	g := model.NewGraph([]*model.Entry{a, b, c, d})
+
+	for _, depth := range []int{0, 1} {
+		tree := g.BuildShowTree(c.ID, depth, depth, map[string]bool{}, map[string]bool{})
+		if tree.UpstreamTotal != 2 || tree.DownstreamTotal != 1 {
+			t.Errorf("depth %d: totals up %d down %d, want 2 and 1", depth, tree.UpstreamTotal, tree.DownstreamTotal)
+		}
+	}
+
+	// A neighbour another group already rendered stays counted.
+	tree := g.BuildShowTree(c.ID, 1, 1, map[string]bool{a.ID: true}, map[string]bool{})
+	if tree.UpstreamTotal != 2 {
+		t.Errorf("after dedup: up total %d, want 2", tree.UpstreamTotal)
 	}
 }
 

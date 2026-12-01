@@ -79,7 +79,7 @@ type ShownEntry struct {
 	UpstreamTruncated   []TruncatedRef
 	DownstreamTruncated []TruncatedRef
 	// UpstreamTotal and DownstreamTotal count the entry's direct refs per
-	// direction: depth-1 items plus the direction's truncated refs.
+	// direction, also when a depth of zero leaves the direction unexpanded.
 	UpstreamTotal   int
 	DownstreamTotal int
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"sync"
 
@@ -173,7 +174,7 @@ func (s *MemorySearchIndexStore) Nearest(_ context.Context, namespaces []app.Ind
 				Namespace: namespace, ChunkID: item.Chunk.ID, EntryID: item.Chunk.EntryID,
 				EntryHash: item.Chunk.EntryHash,
 				Revision:  item.Chunk.Revision, ContentHash: item.Chunk.ContentHash, Score: score,
-				Body: item.Chunk.Body, Breadcrumb: item.Chunk.Breadcrumb, Depth: item.Chunk.Depth,
+				Body: item.Chunk.Body, Breadcrumb: slices.Clone(item.Chunk.Breadcrumb), Depth: item.Chunk.Depth,
 				IsSummary: item.Chunk.IsSummary, IsAttachment: item.Chunk.IsAttachment,
 				SourceAttachmentPath: item.Chunk.SourceAttachmentPath,
 			})

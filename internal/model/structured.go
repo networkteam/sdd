@@ -194,18 +194,6 @@ func structuredRelations(relations []string) []types.Relation {
 	return out
 }
 
-// DirectRefCount counts a show direction's direct refs: its depth-1 items
-// plus the refs its budget kept out of the direction.
-func DirectRefCount(items []ShowTreeItem, truncated []TruncatedRef) int {
-	n := len(truncated)
-	for _, item := range items {
-		if item.Depth == 1 {
-			n++
-		}
-	}
-	return n
-}
-
 // yamlText encodes a stored frontmatter value back to YAML; a decoded node
 // always encodes, so the error is unreachable.
 func yamlText(node yaml.Node) string {
