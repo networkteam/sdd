@@ -2,29 +2,19 @@ package model
 
 import (
 	"regexp"
-	"slices"
 	"sort"
-	"time"
 
 	"github.com/networkteam/sdd/pkg/application/types"
 )
 
-// EntryListFilter selects entries for a structured listing. Empty fields
-// match all; values within one field are alternatives, fields combine with
-// AND. Terms match summary and body (MatchesSearchTerms). Embedded
-// base entries are left out unless IncludeEmbedded is set or IDs names them.
-// IDs, when set, keeps the entries with these display IDs only.
+// EntryListFilter selects entries for a structured listing: Graph over the
+// members' entries, with IDs as display IDs, and Terms over summary and body
+// (MatchesSearchTerms). Embedded base entries are left out unless
+// IncludeEmbedded is set or Graph.IDs names them.
 type EntryListFilter struct {
-	IDs             []string
-	IncludeEmbedded bool
-	Types           []EntryType
-	Kinds           []Kind
-	Layers          []Layer
-	Statuses        []StatusKind
-	Participants    []string
-	CreatedAfter    time.Time
-	CreatedBefore   time.Time
+	Graph           GraphFilter
 	Terms           []*regexp.Regexp
+	IncludeEmbedded bool
 }
 
 // ListMember is one graph contributing to a listing. Repo qualifies a
@@ -55,31 +45,15 @@ func ListEntries(members []ListMember, f EntryListFilter, newestFirst bool) Entr
 	list := EntryList{Facets: types.EntryFacets{
 		Types: map[types.EntryType]int{}, Kinds: map[types.Kind]int{}, Layers: map[types.Layer]int{}, Statuses: map[types.StatusKind]int{},
 	}}
-	var ids map[string]struct{}
-	if f.IDs != nil {
-		ids = make(map[string]struct{}, len(f.IDs))
-		for _, id := range f.IDs {
-			ids[id] = struct{}{}
-		}
-	}
 	for i, m := range members {
-		candidates := m.Graph.Entries
-		if len(f.Participants) > 0 {
-			candidates = FilterByParticipants(candidates, f.Participants)
-		}
-		for _, e := range candidates {
-			if ids != nil {
-				if _, ok := ids[m.Graph.qualifyIn(m.Repo, e.ID)]; !ok {
-					continue
-				}
+		for _, e := range m.Graph.Filter(f.Graph.ForRepo(m.Repo)) {
+			if e.Embedded && (i > 0 || (!f.IncludeEmbedded && f.Graph.IDs == nil)) {
+				continue
 			}
-			if e.Embedded && (i > 0 || (!f.IncludeEmbedded && ids == nil)) {
+			if !e.MatchesSearchTerms(f.Terms) {
 				continue
 			}
 			status := m.Graph.DerivedStatus(e)
-			if !f.matches(e, status.Kind) {
-				continue
-			}
 			list.Entries = append(list.Entries, ListedEntry{Entry: e, Owner: m.Graph, Repo: m.Repo})
 			list.Facets.Types[types.EntryType(e.TypeLabel())]++
 			list.Facets.Kinds[types.Kind(e.Kind)]++
@@ -98,19 +72,6 @@ func ListEntries(members []ListMember, f EntryListFilter, newestFirst bool) Entr
 		return list.Entries[i].Repo < list.Entries[j].Repo
 	})
 	return list
-}
-
-func (f EntryListFilter) matches(e *Entry, status StatusKind) bool {
-	switch {
-	case len(f.Types) > 0 && !slices.Contains(f.Types, e.Type),
-		len(f.Kinds) > 0 && !slices.Contains(f.Kinds, e.Kind),
-		len(f.Layers) > 0 && !slices.Contains(f.Layers, e.Layer),
-		len(f.Statuses) > 0 && !slices.Contains(f.Statuses, status),
-		!f.CreatedAfter.IsZero() && !e.Time.After(f.CreatedAfter),
-		!f.CreatedBefore.IsZero() && !e.Time.Before(f.CreatedBefore):
-		return false
-	}
-	return e.MatchesSearchTerms(f.Terms)
 }
 
 // Page returns the listing window at offset; a non-positive limit means the

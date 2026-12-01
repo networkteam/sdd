@@ -102,7 +102,7 @@ func TestListEntriesFiltersSortsAndFacets(t *testing.T) {
 	g := listFixture(t)
 	members := []model.ListMember{{Graph: g}}
 
-	list := model.ListEntries(members, model.EntryListFilter{Types: []model.EntryType{model.TypeSignal}, Participants: []string{"Ada"}}, true)
+	list := model.ListEntries(members, model.EntryListFilter{Graph: model.GraphFilter{Types: []model.EntryType{model.TypeSignal}, Participants: []string{"Ada"}}}, true)
 	if want := []string{"20260104-100000-s-tac-don", "20260103-100000-s-tac-fct", "20260101-100000-s-tac-gap"}; !reflect.DeepEqual(listedIDs(list.Entries), want) {
 		t.Errorf("newest first = %v, want %v", listedIDs(list.Entries), want)
 	}
@@ -129,8 +129,8 @@ func TestListEntriesFiltersSortsAndFacets(t *testing.T) {
 		t.Fatal(err)
 	}
 	list = model.ListEntries(members, model.EntryListFilter{
-		Statuses: []model.StatusKind{open, none}, Terms: terms,
-		CreatedAfter: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC),
+		Graph: model.GraphFilter{Statuses: []model.StatusKind{open, none}, CreatedAfter: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)},
+		Terms: terms,
 	}, false)
 	if want := []string{"20260103-100000-s-tac-fct", "20260104-100000-s-tac-don"}; !reflect.DeepEqual(listedIDs(list.Entries), want) {
 		t.Errorf("status/time/term filter = %v, want %v", listedIDs(list.Entries), want)
@@ -249,7 +249,7 @@ func TestListEntriesByDisplayIDs(t *testing.T) {
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			if got := listedIDs(model.ListEntries(members, model.EntryListFilter{IDs: tc.ids}, false).Entries); !slices.Equal(got, tc.want) {
+			if got := listedIDs(model.ListEntries(members, model.EntryListFilter{Graph: model.GraphFilter{IDs: tc.ids}}, false).Entries); !slices.Equal(got, tc.want) {
 				t.Errorf("listed %v, want %v", got, tc.want)
 			}
 		})

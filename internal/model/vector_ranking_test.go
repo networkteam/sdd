@@ -2,7 +2,9 @@ package model_test
 
 import (
 	"math"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/networkteam/sdd/internal/model"
 )
@@ -51,11 +53,15 @@ func TestGraphFilterIsZero(t *testing.T) {
 		t.Error("zero filter reports a criterion")
 	}
 	for name, f := range map[string]model.GraphFilter{
-		"type":      {Type: model.TypeSignal},
-		"layer":     {Layer: model.LayerTactical},
-		"kind":      {Kind: model.KindGap},
-		"open only": {OpenOnly: true},
-		"statuses":  {Statuses: []model.StatusKind{model.StatusOpen}},
+		"ids":            {IDs: []string{}},
+		"type":           {Types: []model.EntryType{model.TypeSignal}},
+		"layer":          {Layers: []model.Layer{model.LayerTactical}},
+		"kind":           {Kinds: []model.Kind{model.KindGap}},
+		"open only":      {OpenOnly: true},
+		"statuses":       {Statuses: []model.StatusKind{model.StatusOpen}},
+		"participants":   {Participants: []string{"Ada"}},
+		"created after":  {CreatedAfter: time.Unix(1, 0)},
+		"created before": {CreatedBefore: time.Unix(1, 0)},
 	} {
 		if f.IsZero() {
 			t.Errorf("%s filter reports zero", name)
@@ -75,5 +81,21 @@ func TestVectorScoreBound(t *testing.T) {
 		if got := model.VectorScoreBound(tc.lowest, 0.25, 1.1); math.Abs(float64(got-tc.want)) > 1e-6 {
 			t.Errorf("%s: VectorScoreBound = %v, want %v", name, got, tc.want)
 		}
+	}
+}
+
+func TestGraphFilterForRepo(t *testing.T) {
+	f := model.GraphFilter{IDs: []string{"20260101-100000-s-tac-aaa", "dep:20260101-100000-s-tac-bbb", "other:20260101-100000-s-tac-ccc"}}
+	if got := f.ForRepo("").IDs; !slices.Equal(got, []string{"20260101-100000-s-tac-aaa"}) {
+		t.Errorf("local IDs = %v", got)
+	}
+	if got := f.ForRepo("dep").IDs; !slices.Equal(got, []string{"20260101-100000-s-tac-bbb"}) {
+		t.Errorf("dep IDs = %v", got)
+	}
+	if got := f.ForRepo("none").IDs; got == nil || len(got) != 0 {
+		t.Errorf("IDs naming no entry of the repo = %#v, want empty and non-nil", got)
+	}
+	if got := (model.GraphFilter{}).ForRepo("dep").IDs; got != nil {
+		t.Errorf("no ID filter = %#v, want nil", got)
 	}
 }

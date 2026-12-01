@@ -97,17 +97,14 @@ type SearchRequest struct {
 	Phrase            string
 	Branch            string
 	BranchFromSession bool
-	Type              types.EntryType
-	Layer             types.Layer
-	Kind              types.Kind
+	// Filter applies before ranking and limit. Naming superseded-by in its
+	// Statuses includes superseded entries.
+	Filter            EntryFilter
 	IncludeSuperseded bool
-	// Statuses keeps only entries with one of these derived statuses before
-	// ranking and limit. Naming superseded-by includes superseded entries.
-	Statuses     []types.StatusKind
-	Limit        int
-	MaxCitations int
-	Repos        []RepoID
-	AllRepos     bool
+	Limit             int
+	MaxCitations      int
+	Repos             []RepoID
+	AllRepos          bool
 }
 
 // SearchResult carries the ranked hits as data; surfaces render text from
@@ -140,19 +137,13 @@ type ChangesResult struct {
 	SummaryChanged []string
 }
 
-// ListEntriesRequest pages a filtered, time-ordered entry listing. Values
-// within one filter field are alternatives; fields combine with AND. Terms
-// have the text search regex semantics over summary and body (attachments,
-// which text search also reads, are not matched). Revision selects an exact
-// local revision; Branch the branch's current one.
-type ListEntriesRequest struct {
+// EntryFilter selects entries for Search and ListEntries. Empty fields match
+// all; values within one field are alternatives, fields combine with AND.
+type EntryFilter struct {
 	// IDs, when non-nil, keeps only these entries, by full display ID
 	// (<repo-id>:<entry-id> for a connected repo's entry, which also needs
-	// that repo selected); unknown IDs match nothing. Naming an embedded
-	// entry lists it without IncludeEmbedded.
+	// that repo selected); unknown IDs match nothing.
 	IDs           []string
-	Branch        string
-	Revision      string
 	Types         []types.EntryType
 	Kinds         []types.Kind
 	Layers        []types.Layer
@@ -160,8 +151,19 @@ type ListEntriesRequest struct {
 	Participants  []string
 	CreatedAfter  time.Time
 	CreatedBefore time.Time
-	Terms         []string
-	// IncludeEmbedded lists the base entries compiled into sdd as well.
+}
+
+// ListEntriesRequest pages a filtered, time-ordered entry listing. Terms
+// have the text search regex semantics over summary and body (attachments,
+// which text search also reads, are not matched). Revision selects an exact
+// local revision; Branch the branch's current one.
+type ListEntriesRequest struct {
+	Branch   string
+	Revision string
+	Filter   EntryFilter
+	Terms    []string
+	// IncludeEmbedded lists the base entries compiled into sdd as well;
+	// naming one in Filter.IDs lists it without.
 	IncludeEmbedded bool
 	NewestFirst     bool
 	Offset          int

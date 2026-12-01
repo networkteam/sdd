@@ -15,7 +15,9 @@ const (
 
 	DefaultListLimit = 50
 	MaxListLimit     = 1000
-	MaxListIDs       = 1000
+
+	// MaxFilterIDs bounds EntryFilter.IDs of Search and ListEntries.
+	MaxFilterIDs = 1000
 
 	MaxSearchLimit     = 200
 	MaxSearchCitations = 20
@@ -45,7 +47,7 @@ func checkListLimits(request ListEntriesRequest) error {
 	if err := atMost("limit", request.Limit, MaxListLimit); err != nil {
 		return err
 	}
-	if err := atMost("ids", len(request.IDs), MaxListIDs); err != nil {
+	if err := atMost("filter ids", len(request.Filter.IDs), MaxFilterIDs); err != nil {
 		return err
 	}
 	return checkTerms(request.Terms)
@@ -62,6 +64,9 @@ func checkSearchLimits(request SearchRequest) error {
 		return err
 	}
 	if err := atMost("phrase bytes", len(request.Phrase), MaxSearchPhraseBytes); err != nil {
+		return err
+	}
+	if err := atMost("filter ids", len(request.Filter.IDs), MaxFilterIDs); err != nil {
 		return err
 	}
 	return checkTerms(request.Terms)

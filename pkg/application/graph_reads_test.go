@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	sdd "github.com/networkteam/sdd/pkg/application"
 	"github.com/networkteam/sdd/pkg/application/types"
@@ -208,7 +209,7 @@ func TestExactRevisionReadsReportUnknownRevisionUnavailable(t *testing.T) {
 func TestListEntriesFiltersPagesAndFacets(t *testing.T) {
 	app, queries := revisionApp(t)
 	result, err := app.ListEntries(t.Context(), reader, "base", sdd.ListEntriesRequest{
-		Revision: "r2", Types: []types.EntryType{types.TypeSignal}, NewestFirst: true, Offset: 1, Limit: 1,
+		Revision: "r2", Filter: sdd.EntryFilter{Types: []types.EntryType{types.TypeSignal}}, NewestFirst: true, Offset: 1, Limit: 1,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -224,7 +225,7 @@ func TestListEntriesFiltersPagesAndFacets(t *testing.T) {
 		t.Errorf("facets = %+v", result.Facets)
 	}
 
-	result, err = app.ListEntries(t.Context(), reader, "base", sdd.ListEntriesRequest{Statuses: []types.StatusKind{types.StatusOpen, types.StatusActive}, Terms: []string{"alpha"}})
+	result, err = app.ListEntries(t.Context(), reader, "base", sdd.ListEntriesRequest{Filter: sdd.EntryFilter{Statuses: []types.StatusKind{types.StatusOpen, types.StatusActive}}, Terms: []string{"alpha"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +240,7 @@ func TestListEntriesFiltersPagesAndFacets(t *testing.T) {
 		"selected": {ids: []string{revDone, revGap, "unknown"}, want: []string{revGap, revDone}},
 		"empty":    {ids: []string{}},
 	} {
-		result, err = app.ListEntries(t.Context(), reader, "base", sdd.ListEntriesRequest{IDs: tc.ids, Statuses: []types.StatusKind{types.StatusClosedBy, types.StatusNone}})
+		result, err = app.ListEntries(t.Context(), reader, "base", sdd.ListEntriesRequest{Filter: sdd.EntryFilter{IDs: tc.ids, Statuses: []types.StatusKind{types.StatusClosedBy, types.StatusNone}}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -253,9 +254,9 @@ func TestListEntriesFiltersPagesAndFacets(t *testing.T) {
 	}
 
 	for name, request := range map[string]sdd.ListEntriesRequest{
-		"unknown status":  {Statuses: []types.StatusKind{"bogus"}},
-		"unknown type":    {Types: []types.EntryType{"x"}},
-		"unknown layer":   {Layers: []types.Layer{"x"}},
+		"unknown status":  {Filter: sdd.EntryFilter{Statuses: []types.StatusKind{"bogus"}}},
+		"unknown type":    {Filter: sdd.EntryFilter{Types: []types.EntryType{"x"}}},
+		"unknown layer":   {Filter: sdd.EntryFilter{Layers: []types.Layer{"x"}}},
 		"negative offset": {Offset: -1},
 		"negative limit":  {Limit: -1},
 		"invalid term":    {Terms: []string{"("}},
@@ -283,7 +284,7 @@ func TestSearchReturnsStructuredHitsFilteredByStatus(t *testing.T) {
 		}
 	}
 
-	result, err = app.Search(t.Context(), reader, "base", sdd.SearchRequest{SyncMode: sdd.SearchSyncNone, Terms: []string{"alpha"}, Statuses: []types.StatusKind{types.StatusClosedBy}, Limit: 1})
+	result, err = app.Search(t.Context(), reader, "base", sdd.SearchRequest{Filter: sdd.EntryFilter{Statuses: []types.StatusKind{types.StatusClosedBy}}, SyncMode: sdd.SearchSyncNone, Terms: []string{"alpha"}, Limit: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +309,7 @@ func TestSearchStatusFilterSupersededByIncludesSupersededEntries(t *testing.T) {
 	if len(result.Hits) != 1 || result.Hits[0].Entry.ID != "20260102-100000-d-tac-new" {
 		t.Errorf("default hits = %+v", result.Hits)
 	}
-	result, err = app.Search(t.Context(), reader, "base", sdd.SearchRequest{SyncMode: sdd.SearchSyncNone, Terms: []string{"alpha"}, Statuses: []types.StatusKind{types.StatusSupersededBy}})
+	result, err = app.Search(t.Context(), reader, "base", sdd.SearchRequest{Filter: sdd.EntryFilter{Statuses: []types.StatusKind{types.StatusSupersededBy}}, SyncMode: sdd.SearchSyncNone, Terms: []string{"alpha"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +341,7 @@ func TestReadsRejectRequestsAboveTheirBounds(t *testing.T) {
 			return err
 		},
 		"list ids": func() error {
-			_, err := app.ListEntries(t.Context(), reader, "base", sdd.ListEntriesRequest{IDs: tooMany(sdd.MaxListIDs + 1)})
+			_, err := app.ListEntries(t.Context(), reader, "base", sdd.ListEntriesRequest{Filter: sdd.EntryFilter{IDs: tooMany(sdd.MaxFilterIDs + 1)}})
 			return err
 		},
 		"search limit": func() error {
@@ -360,6 +361,40 @@ func TestReadsRejectRequestsAboveTheirBounds(t *testing.T) {
 		var appErr *sdd.ApplicationError
 		if err := read(); !errors.As(err, &appErr) || appErr.Code != sdd.ErrorInvalidArgument {
 			t.Errorf("%s = %v", name, err)
+		}
+	}
+}
+
+func TestSearchAndListEntriesShareTheirFilter(t *testing.T) {
+	app, _ := revisionApp(t)
+	day := func(d int) time.Time { return time.Date(2026, 1, d, 0, 0, 0, 0, time.UTC) }
+	for name, tc := range map[string]struct {
+		filter sdd.EntryFilter
+		want   []string
+	}{
+		"ids":          {sdd.EntryFilter{IDs: []string{revFact, revDone}}, []string{revFact, revDone}},
+		"kinds":        {sdd.EntryFilter{Kinds: []types.Kind{types.KindGap, types.KindPlan}}, []string{revGap, revPlan}},
+		"layers":       {sdd.EntryFilter{Layers: []types.Layer{types.LayerConceptual}}, []string{revFact}},
+		"participants": {sdd.EntryFilter{Participants: []string{"Bea"}}, nil},
+		"created":      {sdd.EntryFilter{Types: []types.EntryType{types.TypeSignal}, CreatedBefore: day(2)}, []string{revGap}},
+	} {
+		listed, err := app.ListEntries(t.Context(), reader, "base", sdd.ListEntriesRequest{Filter: tc.filter})
+		if err != nil {
+			t.Fatal(err)
+		}
+		found, err := app.Search(t.Context(), reader, "base", sdd.SearchRequest{Filter: tc.filter, SyncMode: sdd.SearchSyncNone, Terms: []string{"."}, Limit: sdd.MaxSearchLimit})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var listedIDs []string
+		for _, e := range listed.Entries {
+			listedIDs = append(listedIDs, e.ID)
+		}
+		foundIDs := slices.Clone(found.EntryIDs)
+		slices.Sort(listedIDs)
+		slices.Sort(foundIDs)
+		if !slices.Equal(listedIDs, tc.want) || !slices.Equal(foundIDs, tc.want) {
+			t.Errorf("%s: listed %v, found %v, want %v", name, listedIDs, foundIDs, tc.want)
 		}
 	}
 }

@@ -219,7 +219,7 @@ func TestPreparedCompleteNoMatchHasNoIncompleteNotice(t *testing.T) {
 		}
 		return nil
 	})
-	result, err := app.Search(t.Context(), sdd.RequestIdentity{Subject: "reader"}, "base", sdd.SearchRequest{SyncMode: sdd.SearchSyncNone, Phrase: "alpha", Type: types.TypeDecision})
+	result, err := app.Search(t.Context(), sdd.RequestIdentity{Subject: "reader"}, "base", sdd.SearchRequest{Filter: sdd.EntryFilter{Types: []types.EntryType{types.TypeDecision}}, SyncMode: sdd.SearchSyncNone, Phrase: "alpha"})
 	if err != nil {
 		t.Fatal(err)
 	}

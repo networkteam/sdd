@@ -26,8 +26,8 @@ func TestSearchFilterByTypeLayerAndKind(t *testing.T) {
 		name string
 		req  sdd.SearchRequest
 	}{
-		{"type + kind", sdd.SearchRequest{SyncMode: sdd.SearchSyncAll, Phrase: "alpha", Type: types.TypeSignal, Kind: types.KindGap, Limit: 8, MaxCitations: 1}},
-		{"layer", sdd.SearchRequest{SyncMode: sdd.SearchSyncAll, Phrase: "alpha", Layer: types.LayerTactical, Limit: 8, MaxCitations: 1}},
+		{"type + kind", sdd.SearchRequest{Filter: sdd.EntryFilter{Types: []types.EntryType{types.TypeSignal}, Kinds: []types.Kind{types.KindGap}}, SyncMode: sdd.SearchSyncAll, Phrase: "alpha", Limit: 8, MaxCitations: 1}},
+		{"layer", sdd.SearchRequest{Filter: sdd.EntryFilter{Layers: []types.Layer{types.LayerTactical}}, SyncMode: sdd.SearchSyncAll, Phrase: "alpha", Limit: 8, MaxCitations: 1}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -47,7 +47,7 @@ func TestSearchFilterTextModeFiltersByType(t *testing.T) {
 	app := newCounterApp(t, graphDir, cacheRoot, &countingEmbeddings{})
 
 	// Terms-mode (no phrase) runs through the same normalized GraphFilter.
-	res, err := searchFiltered(t, app, sdd.SearchRequest{SyncMode: sdd.SearchSyncAll, Terms: []string{"alpha"}, Type: types.TypeSignal, Limit: 8})
+	res, err := searchFiltered(t, app, sdd.SearchRequest{Filter: sdd.EntryFilter{Types: []types.EntryType{types.TypeSignal}}, SyncMode: sdd.SearchSyncAll, Terms: []string{"alpha"}, Limit: 8})
 	if err != nil {
 		t.Fatalf("text Search: %v", err)
 	}
@@ -67,11 +67,11 @@ func TestSearchFilterUnknownValuesFailLoud(t *testing.T) {
 		name string
 		req  sdd.SearchRequest
 	}{
-		{"unknown type", sdd.SearchRequest{SyncMode: sdd.SearchSyncAll, Phrase: "alpha", Type: "x"}},
-		{"abbreviated type", sdd.SearchRequest{SyncMode: sdd.SearchSyncAll, Phrase: "alpha", Type: "s"}},
-		{"abbreviated layer", sdd.SearchRequest{SyncMode: sdd.SearchSyncAll, Phrase: "alpha", Layer: "tac"}},
-		{"unknown kind", sdd.SearchRequest{SyncMode: sdd.SearchSyncAll, Phrase: "alpha", Kind: "gaps"}},
-		{"unknown layer", sdd.SearchRequest{SyncMode: sdd.SearchSyncAll, Phrase: "alpha", Layer: "zzz"}},
+		{"unknown type", sdd.SearchRequest{Filter: sdd.EntryFilter{Types: []types.EntryType{"x"}}, SyncMode: sdd.SearchSyncAll, Phrase: "alpha"}},
+		{"abbreviated type", sdd.SearchRequest{Filter: sdd.EntryFilter{Types: []types.EntryType{"s"}}, SyncMode: sdd.SearchSyncAll, Phrase: "alpha"}},
+		{"abbreviated layer", sdd.SearchRequest{Filter: sdd.EntryFilter{Layers: []types.Layer{"tac"}}, SyncMode: sdd.SearchSyncAll, Phrase: "alpha"}},
+		{"unknown kind", sdd.SearchRequest{Filter: sdd.EntryFilter{Kinds: []types.Kind{"gaps"}}, SyncMode: sdd.SearchSyncAll, Phrase: "alpha"}},
+		{"unknown layer", sdd.SearchRequest{Filter: sdd.EntryFilter{Layers: []types.Layer{"zzz"}}, SyncMode: sdd.SearchSyncAll, Phrase: "alpha"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

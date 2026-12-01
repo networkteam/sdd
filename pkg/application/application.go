@@ -344,7 +344,7 @@ func (a *Application) Search(ctx context.Context, identity RequestIdentity, proj
 	defer selected.releaseInto(&err)
 	runtime = selected.runtime
 	snapshot := selected.snapshot
-	filter, err := publicGraphFilter(request)
+	filter, err := graphFilter(request.Filter)
 	if err != nil {
 		return SearchResult{}, err
 	}
@@ -734,30 +734,37 @@ func dependencyUnavailable() error {
 	return &ApplicationError{Code: ErrorProjectUnavailable, Message: "dependency unavailable"}
 }
 
-// publicGraphFilter maps the request's filters to a GraphFilter, failing on
+// graphFilter maps a request's entry filter to the model's, failing on
 // unknown values.
-func publicGraphFilter(request SearchRequest) (model.GraphFilter, error) {
-	filter := model.GraphFilter{}
-	var err error
-	if request.Type != "" {
-		if filter.Type, err = parseEntryType(request.Type); err != nil {
+func graphFilter(f EntryFilter) (model.GraphFilter, error) {
+	out := model.GraphFilter{IDs: f.IDs, Participants: f.Participants, CreatedAfter: f.CreatedAfter, CreatedBefore: f.CreatedBefore}
+	for _, value := range f.Types {
+		t, err := parseEntryType(value)
+		if err != nil {
 			return model.GraphFilter{}, err
 		}
+		out.Types = append(out.Types, t)
 	}
-	if request.Layer != "" {
-		if filter.Layer, err = parseLayer(request.Layer); err != nil {
+	for _, value := range f.Layers {
+		l, err := parseLayer(value)
+		if err != nil {
 			return model.GraphFilter{}, err
 		}
+		out.Layers = append(out.Layers, l)
 	}
-	if request.Kind != "" {
-		if filter.Kind, err = parseKind(request.Kind); err != nil {
+	for _, value := range f.Kinds {
+		k, err := parseKind(value)
+		if err != nil {
 			return model.GraphFilter{}, err
 		}
+		out.Kinds = append(out.Kinds, k)
 	}
-	if filter.Statuses, err = parseStatusFilter(request.Statuses); err != nil {
+	statuses, err := parseStatusFilter(f.Statuses)
+	if err != nil {
 		return model.GraphFilter{}, err
 	}
-	return filter, nil
+	out.Statuses = statuses
+	return out, nil
 }
 
 func parseEntryType(value types.EntryType) (model.EntryType, error) {

@@ -106,7 +106,7 @@ func TestNoSyncHashesOnlyReturnedEligibleEntries(t *testing.T) {
 			index.hits = tc.hits
 			graph.reads = map[string]int{}
 			embeddings.reset()
-			result, err := app.Search(t.Context(), sdd.RequestIdentity{Subject: "reader"}, "base", sdd.SearchRequest{SyncMode: sdd.SearchSyncNone, Phrase: "alpha", Kind: "gap"})
+			result, err := app.Search(t.Context(), sdd.RequestIdentity{Subject: "reader"}, "base", sdd.SearchRequest{Filter: sdd.EntryFilter{Kinds: []types.Kind{"gap"}}, SyncMode: sdd.SearchSyncNone, Phrase: "alpha"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -194,7 +194,7 @@ func TestVectorSearchStatusFilterFindsEntryBelowTheFirstCut(t *testing.T) {
 	}
 	index.hits = append(index.hits, openHit)
 
-	result, err := app.Search(t.Context(), sdd.RequestIdentity{Subject: "reader"}, "base", sdd.SearchRequest{SyncMode: sdd.SearchSyncNone, Phrase: "alpha", Statuses: []types.StatusKind{types.StatusOpen}, Limit: 1})
+	result, err := app.Search(t.Context(), sdd.RequestIdentity{Subject: "reader"}, "base", sdd.SearchRequest{Filter: sdd.EntryFilter{Statuses: []types.StatusKind{types.StatusOpen}}, SyncMode: sdd.SearchSyncNone, Phrase: "alpha", Limit: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

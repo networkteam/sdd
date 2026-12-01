@@ -249,7 +249,7 @@ func TestSearchFinder_TextModeFilterByType(t *testing.T) {
 
 	res, err := f.Search(context.Background(), query.SearchQuery{
 		Terms:  []string{"apple"},
-		Filter: model.GraphFilter{Type: model.TypeDecision},
+		Filter: model.GraphFilter{Types: []model.EntryType{model.TypeDecision}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -529,7 +529,7 @@ func TestSearchFinder_VectorModeFindsFilteredEntryBelowTheFirstCut(t *testing.T)
 		entries []*model.Entry
 		filter  model.GraphFilter
 	}{
-		"kind filter":   {entries: append(byKind, target), filter: model.GraphFilter{Kind: model.KindGap}},
+		"kind filter":   {entries: append(byKind, target), filter: model.GraphFilter{Kinds: []model.Kind{model.KindGap}}},
 		"status filter": {entries: append(closedCrowd, target, done), filter: model.GraphFilter{Statuses: []model.StatusKind{model.StatusOpen}}},
 	}
 	for name, tc := range tests {

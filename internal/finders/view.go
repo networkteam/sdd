@@ -485,9 +485,9 @@ func parseSectionFunction(spec *sectionSpec, fn model.Function) error {
 			return fmt.Errorf("layer: %w", err)
 		}
 		if abbrev, ok := model.LayerFromAbbrev[s]; ok {
-			spec.filter.Layer = abbrev
+			spec.filter.Layers = []model.Layer{abbrev}
 		} else {
-			spec.filter.Layer = model.Layer(s)
+			spec.filter.Layers = []model.Layer{model.Layer(s)}
 		}
 
 	case fn.Name == "type":
@@ -500,12 +500,12 @@ func parseSectionFunction(spec *sectionSpec, fn model.Function) error {
 		}
 		// Resolve the abbrev form (d/s) to the canonical EntryType; full
 		// names (decision/signal) pass through. g.Filter applies the
-		// resulting spec.filter.Type, so no apply-stage wiring is needed —
+		// resulting spec.filter.Types, so no apply-stage wiring is needed —
 		// this mirrors layer() onto the shared GraphFilter.
 		if abbrev, ok := model.TypeFromAbbrev[s]; ok {
-			spec.filter.Type = abbrev
+			spec.filter.Types = []model.EntryType{abbrev}
 		} else {
-			spec.filter.Type = model.EntryType(s)
+			spec.filter.Types = []model.EntryType{model.EntryType(s)}
 		}
 
 	case fn.Name == "since":

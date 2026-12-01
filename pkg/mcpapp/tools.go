@@ -859,27 +859,29 @@ func (s *toolSet) logRootRead(ctx context.Context, req *mcp.CallToolRequest, ss 
 	return ss.root.LogRead(ctx, s.requestIdentity(req), tool, full, summary)
 }
 
-// searchFilterNames resolves the type and layer filters agents pass, which
-// may be ID abbreviations ("d", "tac"), to the full names the application
-// takes.
-func searchFilterNames(typ, layer string) (types.EntryType, types.Layer, error) {
-	var outType types.EntryType
+// searchFilter builds the search filter from the single values agents pass;
+// type and layer may be ID abbreviations ("d", "tac"), resolved here to the
+// full names the application takes.
+func searchFilter(typ, layer, kind string) (sdd.EntryFilter, error) {
+	var f sdd.EntryFilter
 	if typ != "" {
 		t, ok := model.ParseTypeFilter(typ)
 		if !ok {
-			return "", "", toolError("unknown type %q (want s, d, signal, or decision)", typ)
+			return f, toolError("unknown type %q (want s, d, signal, or decision)", typ)
 		}
-		outType = types.EntryType(t)
+		f.Types = []types.EntryType{types.EntryType(t)}
 	}
-	var outLayer types.Layer
 	if layer != "" {
 		l, ok := model.ParseLayerFilter(layer)
 		if !ok {
-			return "", "", toolError("unknown layer %q (want stg, cpt, tac, ops, prc, or the full name)", layer)
+			return f, toolError("unknown layer %q (want stg, cpt, tac, ops, prc, or the full name)", layer)
 		}
-		outLayer = types.Layer(l)
+		f.Layers = []types.Layer{types.Layer(l)}
 	}
-	return outType, outLayer, nil
+	if kind != "" {
+		f.Kinds = []types.Kind{types.Kind(kind)}
+	}
+	return f, nil
 }
 
 func (s *toolSet) search(ctx context.Context, req *mcp.CallToolRequest, args SearchArgs) (*mcp.CallToolResult, SearchResult, error) {
@@ -901,7 +903,7 @@ func (s *toolSet) search(ctx context.Context, req *mcp.CallToolRequest, args Sea
 	if args.MaxCitations != nil {
 		maxCitations = *args.MaxCitations
 	}
-	typ, layer, err := searchFilterNames(args.Type, args.Layer)
+	filter, err := searchFilter(args.Type, args.Layer, args.Kind)
 	if err != nil {
 		return nil, SearchResult{}, err
 	}
@@ -911,7 +913,7 @@ func (s *toolSet) search(ctx context.Context, req *mcp.CallToolRequest, args Sea
 	}
 	result, err := s.app.Search(ctx, s.requestIdentity(req), project, sdd.SearchRequest{
 		SyncMode: s.searchSyncMode, IncludesRevision: args.IncludesRevision,
-		Terms: args.Terms, Phrase: args.Query, Type: typ, Layer: layer, Kind: types.Kind(args.Kind),
+		Terms: args.Terms, Phrase: args.Query, Filter: filter,
 		IncludeSuperseded: args.IncludeSuperseded, Limit: limit, MaxCitations: maxCitations,
 		Branch: branch, BranchFromSession: branchFromSession, Repos: args.Repos, AllRepos: args.AllRepos,
 	})

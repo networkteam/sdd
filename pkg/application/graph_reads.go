@@ -103,37 +103,13 @@ func acquireRevision(ctx context.Context, runtime *ProjectRuntime, branch, revis
 }
 
 func listFilter(request ListEntriesRequest) (model.EntryListFilter, error) {
-	filter := model.EntryListFilter{IDs: request.IDs, IncludeEmbedded: request.IncludeEmbedded, Participants: request.Participants, CreatedAfter: request.CreatedAfter, CreatedBefore: request.CreatedBefore}
-	for _, value := range request.Types {
-		t, err := parseEntryType(value)
-		if err != nil {
-			return filter, err
-		}
-		filter.Types = append(filter.Types, t)
-	}
-	for _, value := range request.Layers {
-		l, err := parseLayer(value)
-		if err != nil {
-			return filter, err
-		}
-		filter.Layers = append(filter.Layers, l)
-	}
-	for _, value := range request.Kinds {
-		k, err := parseKind(value)
-		if err != nil {
-			return filter, err
-		}
-		filter.Kinds = append(filter.Kinds, k)
-	}
-	statuses, err := parseStatusFilter(request.Statuses)
+	graph, err := graphFilter(request.Filter)
 	if err != nil {
-		return filter, err
+		return model.EntryListFilter{}, err
 	}
-	filter.Statuses = statuses
 	terms, err := model.CompileSearchTerms(request.Terms)
 	if err != nil {
-		return filter, &ApplicationError{Code: ErrorInvalidArgument, Message: "sdd: " + err.Error(), Cause: err}
+		return model.EntryListFilter{}, &ApplicationError{Code: ErrorInvalidArgument, Message: "sdd: " + err.Error(), Cause: err}
 	}
-	filter.Terms = terms
-	return filter, nil
+	return model.EntryListFilter{Graph: graph, Terms: terms, IncludeEmbedded: request.IncludeEmbedded}, nil
 }
