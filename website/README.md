@@ -74,7 +74,7 @@ To check for drift, diff the facts since the cards last changed, `git log -p <ca
 
 The capture procedure is `internal/baseprocedures/entries/20260703-094500-d-prc-cap.md`; the facts are listed under [Entry kind cards](#entry-kind-cards).
 
-The layer, confidence and topics sections state nothing beyond these sources, which hold no detailed account of those fields yet (`20261201-202524-s-tac-66y`). Where a fact and the code disagree, the page states what the code allows: the type overview's retirement line names one of the three refused closes, and the page follows `validateCloses` and `20260820-151100-d-cpt-304`.
+The layer, confidence and topics sections state nothing beyond these sources, which hold no detailed account of those fields yet (`20261201-202524-s-tac-66y`). Where a fact and the code disagree, the page states what the code allows: the type overview's retirement line names one of the three refused closes, and the page follows `validateCloses` and `20260820-151100-d-cpt-304` (recorded as `20261201-204546-s-tac-xn2`).
 
 To check for drift, diff the sources since the page last changed and reread each affected section:
 
