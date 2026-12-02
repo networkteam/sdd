@@ -1,0 +1,95 @@
+---
+// The stroke stops at each arrowhead's base and joins it along the head's own direction, and
+// dashes are fitted to the line so both ends finish on a dash.
+import {
+  ARROW_STYLES,
+  add,
+  bezierLength,
+  dist,
+  fittedPathLength,
+  fmt,
+  headPoints,
+  sub,
+  unit,
+  type ArrowVariant,
+  type Vec,
+} from "./arrows";
+
+interface Props {
+  /** Edge point on the start shape; the line leaves it along `fromDir`. */
+  from: Vec;
+  fromDir: Vec;
+  /** Edge point on the end shape; the line arrives travelling along `toDir`. */
+  to: Vec;
+  toDir: Vec;
+  variant: ArrowVariant;
+  /** "both" draws a dialogue line, "end" a one-way arrow. */
+  heads?: "both" | "end";
+  /** Corner points for a right-angled route, rounded by `radius`; without them the line curves. */
+  via?: Vec[];
+  radius?: number;
+  width?: number;
+  /** Clear space between each line end and its shape's edge. */
+  gap?: number;
+  /** Control-point distance of the curve; derived from the span when omitted. */
+  bend?: number;
+}
+
+const { from, fromDir, to, toDir, variant, heads = "both", via, radius = 8, width = 1.3, gap = 4.5, bend } =
+  Astro.props;
+const { color, dash, head } = ARROW_STYLES[variant];
+
+const u0 = unit(fromDir);
+const u1 = unit(toDir);
+const startTip = add(from, u0, gap);
+const endTip = add(to, u1, -gap);
+const startBase = heads === "both" ? add(startTip, u0, head) : startTip;
+const endBase = add(endTip, u1, -head);
+// Tucks each stroke end under its head so no hairline shows at the base.
+const p0 = heads === "both" ? add(startBase, u0, -1) : startBase;
+const p3 = add(endBase, u1, 1);
+
+let d = `M${fmt(p0)} L${fmt(startBase)}`;
+let length = dist(p0, startBase) + dist(endBase, p3);
+const delta = sub(endBase, startBase);
+
+if (via?.length) {
+  const points = [startBase, ...via, endBase];
+  let at = startBase;
+  for (let i = 1; i < points.length - 1; i++) {
+    const [prev, corner, next] = [points[i - 1], points[i], points[i + 1]];
+    const r = Math.min(radius, dist(prev, corner) / 2, dist(corner, next) / 2);
+    const enter = add(corner, unit(sub(corner, prev)), -r);
+    const leave = add(corner, unit(sub(next, corner)), r);
+    d += ` L${fmt(enter)} Q${fmt(corner)} ${fmt(leave)}`;
+    length += dist(at, enter) + bezierLength(enter, add(enter, sub(corner, enter), 2 / 3), add(leave, sub(corner, leave), 2 / 3), leave);
+    at = leave;
+  }
+  d += ` L${fmt(endBase)}`;
+  length += dist(at, endBase);
+} else if (Math.abs(u0[0] * delta[1] - u0[1] * delta[0]) < 0.01 && dist(u0, u1) < 0.01) {
+  d += ` L${fmt(endBase)}`;
+  length += dist(startBase, endBase);
+} else {
+  const k0 = bend ?? Math.max(0.55 * Math.abs(delta[0] * u0[0] + delta[1] * u0[1]), 12);
+  const k1 = bend ?? Math.max(0.55 * Math.abs(delta[0] * u1[0] + delta[1] * u1[1]), 12);
+  const c0 = add(startBase, u0, k0);
+  const c1 = add(endBase, u1, -k1);
+  d += ` C${fmt(c0)}, ${fmt(c1)}, ${fmt(endBase)}`;
+  length += bezierLength(startBase, c0, c1, endBase);
+}
+d += ` L${fmt(p3)}`;
+---
+
+<g>
+  <path
+    d={d}
+    fill="none"
+    stroke={color}
+    stroke-width={width}
+    stroke-dasharray={dash?.join(" ")}
+    pathLength={fittedPathLength(length, variant)}
+  ></path>
+  {heads === "both" && <polygon points={headPoints(startTip, [-u0[0], -u0[1]], variant)} fill={color}></polygon>}
+  <polygon points={headPoints(endTip, u1, variant)} fill={color}></polygon>
+</g>
