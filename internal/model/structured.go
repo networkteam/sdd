@@ -1,9 +1,9 @@
 package model
 
 import (
+	"maps"
+	"slices"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 
 	"github.com/networkteam/sdd/pkg/application/types"
 )
@@ -100,8 +100,9 @@ func (g *Graph) StructuredEntry(e *Entry, repo RepoID, summaryOnly bool) types.G
 	if e.Index != nil {
 		out.Index = &types.FactIndex{Title: e.Index.Title, Topic: e.Index.Topic.Structured()}
 	}
-	if spec := e.ProcedureSpec; spec != nil {
-		out.Procedure = &types.ProcedureSpec{Params: yamlText(spec.Params), State: yamlText(spec.State), Steps: yamlText(spec.Steps), Framing: yamlText(spec.Framing)}
+	if e.ProcedureSpec != nil {
+		spec := cloneProcedureSpec(*e.ProcedureSpec)
+		out.Procedure = &spec
 	}
 	if repo != "" {
 		out.ShortID = CrossRepoID(repo, out.ShortID)
@@ -194,12 +195,39 @@ func structuredRelations(relations []string) []types.Relation {
 	return out
 }
 
-// yamlText encodes a stored frontmatter value back to YAML; a decoded node
-// always encodes, so the error is unreachable.
-func yamlText(node yaml.Node) string {
-	if node.Kind == 0 {
-		return ""
+// cloneProcedureSpec copies s down to its maps and slices so a caller cannot
+// change the graph's entry through the exported form. Literal values (Default,
+// Args values) are shared; decoding produces only scalars, lists and maps of
+// them, which no caller mutates in place.
+func cloneProcedureSpec(s types.ProcedureSpec) types.ProcedureSpec {
+	s.Params = maps.Clone(s.Params)
+	s.State = maps.Clone(s.State)
+	s.Framing = cloneInjects(s.Framing)
+	s.Steps = slices.Clone(s.Steps)
+	for i, step := range s.Steps {
+		step.Collect = slices.Clone(step.Collect)
+		step.Inject = cloneInjects(step.Inject)
+		step.Options = slices.Clone(step.Options)
+		for j, o := range step.Options {
+			o.Collect = slices.Clone(o.Collect)
+			if o.Dispatch != nil {
+				d := *o.Dispatch
+				d.Seed = maps.Clone(d.Seed)
+				o.Dispatch = &d
+			}
+			step.Options[j] = o
+		}
+		step.Transitions = slices.Clone(step.Transitions)
+		step.ServeDelta = slices.Clone(step.ServeDelta)
+		s.Steps[i] = step
 	}
-	out, _ := yaml.Marshal(&node)
-	return string(out)
+	return s
+}
+
+func cloneInjects(in []types.ProcedureInject) []types.ProcedureInject {
+	out := slices.Clone(in)
+	for i := range out {
+		out[i].Args = maps.Clone(out[i].Args)
+	}
+	return out
 }

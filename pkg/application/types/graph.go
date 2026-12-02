@@ -53,15 +53,6 @@ type FactIndex struct {
 	Topic TopicPath
 }
 
-// ProcedureSpec is a procedure's machine part, each field the YAML text of
-// that frontmatter key as stored (empty when absent).
-type ProcedureSpec struct {
-	Params  string
-	State   string
-	Steps   string
-	Framing string
-}
-
 // EntryRef is one stored reference of an entry.
 type EntryRef struct {
 	ID   string

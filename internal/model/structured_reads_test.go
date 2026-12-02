@@ -170,8 +170,12 @@ func TestStructuredEntryCarriesEnvelopeFields(t *testing.T) {
 		t.Errorf("role actor = %q", got.Actor)
 	}
 	got = g.StructuredEntry(proc, "", false)
-	if got.Canonical != "move" || got.Class != "move" || got.Procedure == nil || got.Procedure.Steps != "- id: work\n" || got.Procedure.Params != "" {
+	if got.Canonical != "move" || got.Class != "move" || got.Procedure == nil || len(got.Procedure.Steps) != 1 || got.Procedure.Steps[0].ID != "work" || got.Procedure.Params != nil {
 		t.Errorf("procedure = %+v spec %+v", got, got.Procedure)
+	}
+	got.Procedure.Steps[0].ID = "changed"
+	if again := g.StructuredEntry(proc, "", false); again.Procedure.Steps[0].ID != "work" {
+		t.Errorf("changing a returned spec changed the graph's entry: step %q", again.Procedure.Steps[0].ID)
 	}
 }
 

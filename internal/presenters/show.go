@@ -166,10 +166,10 @@ func writeEnvelope(w io.Writer, e types.GraphEntry, opts ShowOptions) {
 		Time:         e.Created.Format("2006-01-02 15:04:05"),
 	}
 	if p := e.Procedure; p != nil {
-		env.Params = yamlValue(p.Params)
-		env.State = yamlValue(p.State)
-		env.Steps = yamlValue(p.Steps)
-		env.Framing = yamlValue(p.Framing)
+		env.Params = compactYAML(p.Params, len(p.Params) == 0)
+		env.State = compactYAML(p.State, len(p.State) == 0)
+		env.Steps = compactYAML(p.Steps, len(p.Steps) == 0)
+		env.Framing = compactYAML(p.Framing, len(p.Framing) == 0)
 	}
 	if opts.WithSummary {
 		env.Summary = e.Summary
@@ -345,12 +345,29 @@ func envelopeRefs(refs []types.EntryRef) []model.Ref {
 	return out
 }
 
-// yamlValue decodes a procedure field's stored YAML text back to the node the
-// envelope embeds; the text was encoded from a decoded node, so it decodes.
-func yamlValue(text string) yaml.Node {
-	var doc yaml.Node
-	if text == "" || yaml.Unmarshal([]byte(text), &doc) != nil || len(doc.Content) == 0 {
+func compactYAML(v any, empty bool) yaml.Node {
+	var n yaml.Node
+	if empty || n.Encode(v) != nil {
 		return yaml.Node{}
 	}
-	return *doc.Content[0]
+	flowLeaves(&n)
+	return n
+}
+
+// flowLeaves renders every mapping or sequence that holds only scalars in
+// flow style, as procedure sources write them, so a spec reads compactly.
+func flowLeaves(n *yaml.Node) {
+	if n.Kind != yaml.MappingNode && n.Kind != yaml.SequenceNode {
+		return
+	}
+	leaf := true
+	for _, c := range n.Content {
+		flowLeaves(c)
+		if c.Kind != yaml.ScalarNode {
+			leaf = false
+		}
+	}
+	if leaf && len(n.Content) > 0 {
+		n.Style = yaml.FlowStyle
+	}
 }

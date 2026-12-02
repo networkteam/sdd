@@ -258,7 +258,7 @@ type Entry struct {
 	// stays permissive here by design: the type-system revision contract
 	// defers structural validation of the spec to engine load time, where the
 	// engine decodes these nodes strictly.
-	ProcedureSpec *ProcedureSpecRaw
+	ProcedureSpec *types.ProcedureSpec
 	// Topics carries inline topic labels — valid on any non-annotation entry.
 	// Empty for kind: annotation entries (those use AnnotationTopics, which
 	// supports the richer "label or {label, members}" form). Each path is
@@ -573,16 +573,16 @@ func ParseEntry(filename, content string) (*Entry, error) {
 		e.Topics = paths
 	}
 
-	// Retain the machine part of a procedure's frontmatter as raw YAML.
-	// Routed by kind like the other per-kind fields; on any other kind the
-	// keys are ignored, matching how unknown frontmatter keys behave.
+	// The machine part of a procedure's frontmatter is routed by kind like
+	// the other per-kind fields; on any other kind the keys are ignored,
+	// matching how unknown frontmatter keys behave. A spec that does not
+	// decode leaves ProcedureSpec nil and is reported as a warning.
 	if e.IsProcedure() && (!fm.Params.IsZero() || !fm.State.IsZero() || !fm.Steps.IsZero() || !fm.Framing.IsZero()) {
-		e.ProcedureSpec = &ProcedureSpecRaw{
-			Params:      fm.Params,
-			State:       fm.State,
-			Steps:       fm.Steps,
-			Framing:     fm.Framing,
-			ServeBudget: fm.ServeBudget,
+		spec, err := decodeProcedureSpec(&fm.Params, &fm.State, &fm.Steps, &fm.Framing, fm.ServeBudget)
+		if err != nil {
+			e.Warnings = append(e.Warnings, Warning{Field: ProcedureSpecWarningField, Message: err.Error()})
+		} else {
+			e.ProcedureSpec = spec
 		}
 	}
 
@@ -812,11 +812,20 @@ func FormatFrontmatter(e *Entry) string {
 	}
 
 	if e.ProcedureSpec != nil {
-		fm.Params = e.ProcedureSpec.Params
-		fm.State = e.ProcedureSpec.State
-		fm.Steps = e.ProcedureSpec.Steps
-		fm.Framing = e.ProcedureSpec.Framing
-		fm.ServeBudget = e.ProcedureSpec.ServeBudget
+		spec := e.ProcedureSpec
+		if len(spec.Params) > 0 {
+			_ = fm.Params.Encode(spec.Params)
+		}
+		if len(spec.State) > 0 {
+			_ = fm.State.Encode(spec.State)
+		}
+		if len(spec.Steps) > 0 {
+			_ = fm.Steps.Encode(spec.Steps)
+		}
+		if len(spec.Framing) > 0 {
+			_ = fm.Framing.Encode(spec.Framing)
+		}
+		fm.ServeBudget = spec.ServeBudget
 	}
 
 	data, _ := yaml.Marshal(&fm)

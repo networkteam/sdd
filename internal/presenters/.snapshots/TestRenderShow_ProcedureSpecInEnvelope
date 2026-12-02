@@ -16,8 +16,7 @@ steps:
     - id: work
       collect: [synthesis]
       transitions:
-        - when: hasSynthesis
-          to: end(completed)
+        - {when: hasSynthesis, to: end(completed)}
 ---
 
 # body
