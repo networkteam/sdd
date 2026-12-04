@@ -339,6 +339,7 @@ type InfoResult struct {
 	Language    string `json:"language,omitempty" jsonschema:"configured graph language; empty = English"`
 	Search      string `json:"search" jsonschema:"available retrieval modes: text or vector,text"`
 	Version     string `json:"version,omitempty"`
+	Update      string `json:"update,omitempty" jsonschema:"a newer SDD release and how to upgrade; tell the user"`
 }
 
 type RegistryArgs struct {
@@ -1159,7 +1160,7 @@ func (s *toolSet) info(ctx context.Context, req *mcp.CallToolRequest, args InfoA
 	}
 	return nil, InfoResult{
 		Project: string(info.Project.ID), Participant: info.Participant, Language: info.Language, Search: info.Search,
-		Version: s.version,
+		Version: s.version, Update: s.updates.notice(),
 	}, nil
 
 }
@@ -1185,9 +1186,13 @@ func (s *toolSet) registryDocs(ctx context.Context, req *mcp.CallToolRequest, ar
 // toolBoundary is where an error meets the agent: a coded application error
 // is rendered with its code leading the text, so a refusal is identified by
 // its code rather than its prose (d-cpt-s2i). Uncoded errors pass unchanged.
+// It is also where the result is delivered, so it settles the update notice
+// the call held (updateGate).
 func toolBoundary[In, Out any](handler func(context.Context, *mcp.CallToolRequest, In) (*mcp.CallToolResult, Out, error)) func(context.Context, *mcp.CallToolRequest, In) (*mcp.CallToolResult, Out, error) {
 	return func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
+		ctx, offer := withUpdateOffer(ctx)
 		res, out, err := handler(ctx, req, in)
+		offer.settle(out, err != nil)
 		var coded *sdd.ApplicationError
 		if err != nil && errors.As(err, &coded) && coded.Code != "" {
 			err = fmt.Errorf("%s: %w", coded.Code, err)
@@ -1221,6 +1226,16 @@ func composeFraming(ss *shellSession, blocks []string) string {
 	return strings.Join(served, "\n\n")
 }
 
+// framing composes the session's framing blocks and the update notice, which
+// the server sends once (updateGate).
+func (s *toolSet) framing(ctx context.Context, req *mcp.CallToolRequest, ss *shellSession) (string, error) {
+	blocks, err := ss.root.Framing(ctx, s.requestIdentity(req))
+	if err != nil {
+		return "", err
+	}
+	return composeFraming(ss, append(blocks, s.updates.offer(ctx))), nil
+}
+
 // serveResultBody converts the serve fields every landing shares —
 // instructions with per-lane dedup, chooser, framing, open threads. Schema
 // and vocabulary dedup live only in toRootServeResult: a base mapping drops
@@ -1241,11 +1256,11 @@ func (s *toolSet) serveResultBody(ctx context.Context, req *mcp.CallToolRequest,
 		}
 		res.PendingChooser = chooser
 	}
-	framing, err := ss.root.Framing(ctx, s.requestIdentity(req))
+	framing, err := s.framing(ctx, req, ss)
 	if err != nil {
 		return ServeResult{}, err
 	}
-	res.Framing = composeFraming(ss, framing)
+	res.Framing = framing
 	if ss.root.IsShell(serve.Instance) {
 		res.OpenThreads = openThreadsRoot(ss)
 	}
@@ -1351,11 +1366,11 @@ func (s *toolSet) mapRootResume(ctx context.Context, req *mcp.CallToolRequest, s
 	if source.Instructions != "" {
 		result.Instructions += "\n\n" + source.Instructions
 	}
-	framing, err := ss.root.Framing(ctx, s.requestIdentity(req))
+	framing, err := s.framing(ctx, req, ss)
 	if err != nil {
 		return ResumeSessionResult{}, err
 	}
-	result.Framing = composeFraming(ss, framing)
+	result.Framing = framing
 	// Whole-instance granularity is the only legitimate cut on a resume
 	// projection (d-tac-qwc): budget and count decisions run on the source
 	// serve, before mapping, because mapping records served-once blocks and an

@@ -33,6 +33,16 @@ type Options struct {
 	// Version is the SDD version the info tool reports, and the server
 	// implementation version under New.
 	Version string
+	// Updates, when set, supplies the notice of a newer SDD release: the
+	// framing carries each notice once per server, the info tool on every
+	// call.
+	Updates UpdateNotifier
+}
+
+// UpdateNotifier tells whether a newer SDD release than the running one is
+// known: Notice is the line to serve, empty when none is.
+type UpdateNotifier interface {
+	Notice() string
 }
 
 // toolSet carries what SDD's tool handlers need, independent of the server
@@ -43,6 +53,7 @@ type toolSet struct {
 	localIdentity  sdd.RequestIdentity
 	local          bool
 	version        string
+	updates        *updateGate
 	// sessions caches loaded sessions by ID. The transport holds no state
 	// about a dialogue: nothing is keyed to a connection, and no connection
 	// event acts on a session (d-cpt-aen).
@@ -62,6 +73,7 @@ func newToolSet(opts Options) (*toolSet, error) {
 		localIdentity:  opts.LocalIdentity,
 		local:          opts.LocalClient,
 		version:        opts.Version,
+		updates:        &updateGate{notifier: opts.Updates},
 		sessions:       newSessionCache(),
 	}, nil
 }
