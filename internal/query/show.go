@@ -1,6 +1,9 @@
 package query
 
-import "github.com/networkteam/sdd/internal/model"
+import (
+	"github.com/networkteam/sdd/internal/model"
+	"github.com/networkteam/sdd/pkg/application/types"
+)
 
 // ShowQuery captures intent to render a set of entries with their reference
 // chains. Upstream and downstream each expand to their own depth; a depth of 0
@@ -13,6 +16,9 @@ type ShowQuery struct {
 	// Budget bounds each direction's expansion on the serve path; the zero
 	// value is unbounded — explicit pulls arrive complete (d-tac-rzi).
 	Budget model.ShowTreeBudget
+	// OmitMissing leaves IDs that name no entry out of the result and lists
+	// them in ShowResult.Missing instead of failing with EntryNotFoundError.
+	OmitMissing bool
 }
 
 // Default expansion depths applied by the CLI when the flags are omitted.
@@ -30,6 +36,8 @@ const (
 // touching the graph. Multiple groups are joined with separators.
 type ShowGroup struct {
 	Primary *model.Entry
+	// PrimaryOwner is the graph Primary belongs to.
+	PrimaryOwner *model.Graph
 	// PrimaryID is the display identity — repo-prefixed
 	// (<repo-id>:<entry-id>) when the primary lives in a connected repo's
 	// graph, bare otherwise.
@@ -43,10 +51,35 @@ type ShowGroup struct {
 	// budget frontier from the tree build.
 	UpstreamTruncated   []model.TruncatedRef
 	DownstreamTruncated []model.TruncatedRef
+	UpstreamTotal       int
+	DownstreamTotal     int
 }
 
 // ShowResult is the structured output for a ShowQuery — one group per primary.
 type ShowResult struct {
 	Graph  *model.Graph // needed to render derived attributes like status
 	Groups []ShowGroup
+	// Missing are the requested IDs (as given) that name no entry, with
+	// ShowQuery.OmitMissing.
+	Missing []string
+}
+
+// Structured maps the result to its exported form.
+func (r *ShowResult) Structured() []types.ShownEntry {
+	out := make([]types.ShownEntry, 0, len(r.Groups))
+	for _, group := range r.Groups {
+		if group.Primary == nil {
+			continue
+		}
+		out = append(out, types.ShownEntry{
+			Entry:               group.PrimaryOwner.StructuredEntry(group.Primary, "", false),
+			Upstream:            model.StructuredTreeItems(group.Upstream),
+			Downstream:          model.StructuredTreeItems(group.Downstream),
+			UpstreamTruncated:   model.StructuredTruncatedRefs(group.UpstreamTruncated),
+			DownstreamTruncated: model.StructuredTruncatedRefs(group.DownstreamTruncated),
+			UpstreamTotal:       group.UpstreamTotal,
+			DownstreamTotal:     group.DownstreamTotal,
+		})
+	}
+	return out
 }

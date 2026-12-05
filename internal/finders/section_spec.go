@@ -115,7 +115,7 @@ func newSectionSpec() *sectionSpec {
 // concatenated list.
 func (s *sectionSpec) rejectGraphPrimitivesForWip() error {
 	switch {
-	case s.filter.OpenOnly || s.filter.Layer != "":
+	case s.filter.OpenOnly || len(s.filter.Layers) > 0:
 		return fmt.Errorf("source(wip) does not support graph filters (active, layer); markers are not graph entries")
 	case len(s.kindFilters) > 0:
 		return fmt.Errorf("source(wip) does not support kind() filters; markers are not graph entries")

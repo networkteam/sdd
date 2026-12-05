@@ -10,6 +10,8 @@ import (
 // Depth 0 is the primary entry. Depth 1+ entries are summary-only.
 type ShowTreeItem struct {
 	Entry *Entry
+	// Owner is the graph Entry belongs to, where its status derives.
+	Owner *Graph
 	// CrossRepoID is the verbatim <repo-id>:<entry-id> when this node points
 	// across the repo boundary. While the target's graph is not available
 	// locally, Entry stays nil and the node renders unresolved; a resolved
@@ -44,6 +46,15 @@ func (it ShowTreeItem) NodeID() string {
 	return ""
 }
 
+// EntryNotFoundError reports an ID that names no entry of the graph.
+type EntryNotFoundError struct {
+	ID string
+}
+
+func (e *EntryNotFoundError) Error() string {
+	return "entry not found: " + e.ID
+}
+
 // TruncatedRef describes a child entry hidden at the depth boundary.
 type TruncatedRef struct {
 	ID        string
@@ -59,6 +70,8 @@ type TruncatedRef struct {
 // pure — no graph traversal at render time.
 type ShowTree struct {
 	Primary *Entry
+	// PrimaryOwner is the graph Primary belongs to.
+	PrimaryOwner *Graph
 	// PrimaryID is the display identity: bare for local and embedded
 	// entries, repo-prefixed (<repo-id>:<entry-id>) for a member graph's
 	// entry shown across the boundary.
@@ -73,6 +86,10 @@ type ShowTree struct {
 	// entirely — the direction-level honest frontier.
 	UpstreamTruncated   []TruncatedRef
 	DownstreamTruncated []TruncatedRef
+	// UpstreamTotal and DownstreamTotal count the primary's direct refs per
+	// direction, whatever depth, deduplication and budget left in the tree.
+	UpstreamTotal   int
+	DownstreamTotal int
 }
 
 // ShowTreeBudget is defined in pkg/application/types — the exported surface
@@ -121,6 +138,8 @@ func (g *Graph) BuildShowTreeBounded(id string, upDepth, downDepth int, budget S
 		return nil
 	}
 	key := owner.nodeKeyFor(e)
+	upChildren := upstreamChildren(e)
+	downChildren := owner.downstreamChildren(e.ID)
 
 	// Upstream: expand primary's children (refs/closes/supersedes) directly.
 	// The primary itself is rendered separately by the presenter.
@@ -129,7 +148,7 @@ func (g *Graph) BuildShowTreeBounded(id string, upDepth, downDepth int, budget S
 	if upDepth > 0 {
 		w := &treeWalk{budget: budget}
 		upVisited := map[string]bool{key: true} // mark primary visited to prevent cycles back to it
-		upstream, upstreamCut = owner.expandDirection(upstreamChildren(e), w, upVisited, rendered, func(child childEdge, visited map[string]bool) []ShowTreeItem {
+		upstream, upstreamCut = owner.expandDirection(upChildren, w, upVisited, rendered, func(child childEdge, visited map[string]bool) []ShowTreeItem {
 			return owner.buildUpstream(child.id, 1, child.relations, child.refKind, child.refDesc, upDepth, w, visited, rendered, primaries)
 		})
 	}
@@ -139,7 +158,7 @@ func (g *Graph) BuildShowTreeBounded(id string, upDepth, downDepth int, budget S
 	if downDepth > 0 {
 		w := &treeWalk{budget: budget}
 		downVisited := map[string]bool{key: true}
-		downstream, downstreamCut = owner.expandDirection(owner.downstreamChildren(e.ID), w, downVisited, rendered, func(child childEdge, visited map[string]bool) []ShowTreeItem {
+		downstream, downstreamCut = owner.expandDirection(downChildren, w, downVisited, rendered, func(child childEdge, visited map[string]bool) []ShowTreeItem {
 			return owner.buildDownstream(child.id, 1, child.relations, child.refKind, child.refDesc, downDepth, w, visited, rendered, primaries)
 		})
 	}
@@ -152,6 +171,7 @@ func (g *Graph) BuildShowTreeBounded(id string, upDepth, downDepth int, budget S
 	status, supersedePath := owner.QualifiedItemStatus(e)
 	return &ShowTree{
 		Primary:              e,
+		PrimaryOwner:         owner,
 		PrimaryID:            key,
 		PrimaryStatus:        status,
 		PrimarySupersedePath: supersedePath,
@@ -160,6 +180,8 @@ func (g *Graph) BuildShowTreeBounded(id string, upDepth, downDepth int, budget S
 		Downstream:           downstream,
 		UpstreamTruncated:    upstreamCut,
 		DownstreamTruncated:  downstreamCut,
+		UpstreamTotal:        len(upChildren),
+		DownstreamTotal:      len(downChildren),
 	}
 }
 
@@ -365,6 +387,7 @@ func (g *Graph) buildUpstream(edgeID string, depth int, relations []string, refK
 
 	item := ShowTreeItem{
 		Entry:       e,
+		Owner:       owner,
 		Depth:       depth,
 		Relations:   relations,
 		RefKind:     refKind,
@@ -429,6 +452,7 @@ func (g *Graph) buildDownstream(edgeID string, depth int, relations []string, re
 
 	item := ShowTreeItem{
 		Entry:       e,
+		Owner:       owner,
 		Depth:       depth,
 		Relations:   relations,
 		RefKind:     refKind,

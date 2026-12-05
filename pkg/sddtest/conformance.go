@@ -558,6 +558,23 @@ func RunSearchIndexStoreTests(t *testing.T, factory func(*testing.T) SearchIndex
 		}
 	}
 
+	// Hits must not share memory with the stored chunks: a caller editing
+	// its result cannot change what later searches return.
+	for _, hit := range hits {
+		for i := range hit.Breadcrumb {
+			hit.Breadcrumb[i] = "sddtest-mutated"
+		}
+	}
+	again, err := fixture.Store.Nearest(ctx, []sdd.IndexNamespace{fixture.Namespace}, fixture.Query, len(fixture.Chunks))
+	if err != nil {
+		t.Fatalf("Nearest after editing hits: %v", err)
+	}
+	for _, hit := range again {
+		if !slices.Equal(hit.Breadcrumb, byChunk[hit.ChunkID].Chunk.Breadcrumb) {
+			t.Errorf("hit %q Breadcrumb = %v after a caller edited an earlier result, want %v", hit.ChunkID, hit.Breadcrumb, byChunk[hit.ChunkID].Chunk.Breadcrumb)
+		}
+	}
+
 	// Entry-manifest reporting (optional capability): one ref per stored
 	// (entry, version) pair, no migration or embedding triggered. Each
 	// reconciled chunk's (EntryID, EntryHash) must be reported as present.

@@ -1,0 +1,99 @@
+package application
+
+import (
+	"fmt"
+
+	"github.com/networkteam/sdd/internal/model"
+)
+
+// Upper bounds on what one read may ask for, so an external caller cannot
+// make a single request load or serialize an unbounded part of the graph.
+// A request above a bound fails with ErrorInvalidArgument.
+const (
+	MaxShowIDs   = 100
+	MaxShowDepth = 10
+
+	DefaultListLimit = 50
+	MaxListLimit     = 1000
+
+	// MaxFilterIDs bounds EntryFilter.IDs of Search and ListEntries.
+	MaxFilterIDs = 1000
+
+	MaxSearchLimit     = 200
+	MaxSearchCitations = 20
+
+	MaxSearchTerms       = 20
+	MaxSearchTermBytes   = 500
+	MaxSearchPhraseBytes = 2000
+
+	// MaxChanges bounds the IDs a Changes result lists, over all three lists.
+	MaxChanges = 1000
+)
+
+func checkShowLimits(request ShowRequest) error {
+	if err := atMost("ids", len(request.IDs), MaxShowIDs); err != nil {
+		return err
+	}
+	if err := atMost("up depth", request.UpDepth, MaxShowDepth); err != nil {
+		return err
+	}
+	return atMost("down depth", request.DownDepth, MaxShowDepth)
+}
+
+func checkListLimits(request ListEntriesRequest) error {
+	if request.Offset < 0 || request.Limit < 0 {
+		return &ApplicationError{Code: ErrorInvalidArgument, Message: "sdd: offset and limit cannot be negative"}
+	}
+	if err := atMost("limit", request.Limit, MaxListLimit); err != nil {
+		return err
+	}
+	if err := atMost("filter ids", len(request.Filter.IDs), MaxFilterIDs); err != nil {
+		return err
+	}
+	return checkTerms(request.Terms)
+}
+
+func checkSearchLimits(request SearchRequest) error {
+	if request.Limit < 0 || request.MaxCitations < 0 {
+		return &ApplicationError{Code: ErrorInvalidArgument, Message: "sdd: limit and max citations cannot be negative"}
+	}
+	if err := atMost("limit", request.Limit, MaxSearchLimit); err != nil {
+		return err
+	}
+	if err := atMost("max citations", request.MaxCitations, MaxSearchCitations); err != nil {
+		return err
+	}
+	if err := atMost("phrase bytes", len(request.Phrase), MaxSearchPhraseBytes); err != nil {
+		return err
+	}
+	if err := atMost("filter ids", len(request.Filter.IDs), MaxFilterIDs); err != nil {
+		return err
+	}
+	return checkTerms(request.Terms)
+}
+
+func checkChangesSize(diff model.GraphDiff) error {
+	if n := len(diff.Added) + len(diff.StatusChanged) + len(diff.SummaryChanged); n > MaxChanges {
+		return &ApplicationError{Code: ErrorTooManyChanges, Message: fmt.Sprintf("sdd: %d changes exceed the maximum of %d", n, MaxChanges)}
+	}
+	return nil
+}
+
+func checkTerms(terms []string) error {
+	if err := atMost("terms", len(terms), MaxSearchTerms); err != nil {
+		return err
+	}
+	for _, term := range terms {
+		if err := atMost("term bytes", len(term), MaxSearchTermBytes); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func atMost(field string, value, max int) error {
+	if value > max {
+		return &ApplicationError{Code: ErrorInvalidArgument, Message: fmt.Sprintf("sdd: %s %d exceeds the maximum of %d", field, value, max)}
+	}
+	return nil
+}

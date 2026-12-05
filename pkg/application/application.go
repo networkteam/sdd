@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -275,7 +276,10 @@ func (a *Application) Show(ctx context.Context, identity RequestIdentity, projec
 	if len(request.IDs) == 0 {
 		return ShowResult{}, fmt.Errorf("sdd: at least one entry ID is required")
 	}
-	selected, err := acquireSnapshotForReadBranch(ctx, runtime, request.Branch)
+	if err := checkShowLimits(request); err != nil {
+		return ShowResult{}, err
+	}
+	selected, err := acquireRevision(ctx, runtime, request.Branch, request.Revision)
 	if err != nil {
 		return ShowResult{}, withSessionBindingTargetError(request.Branch, request.BranchFromSession, err)
 	}
@@ -294,13 +298,15 @@ func showFromSnapshot(runtime *ProjectRuntime, snapshot *Snapshot, request ShowR
 	if up < 0 || down < 0 {
 		return ShowResult{}, fmt.Errorf("sdd: show depths cannot be negative")
 	}
-	showResult, err := snapshot.finder.Show(query.ShowQuery{IDs: request.IDs, UpDepth: up, DownDepth: down, Budget: request.Budget})
+	showResult, err := snapshot.finder.Show(query.ShowQuery{IDs: request.IDs, UpDepth: up, DownDepth: down, Budget: request.Budget, OmitMissing: request.OmitMissing})
+	var notFound *model.EntryNotFoundError
+	if errors.As(err, &notFound) {
+		return ShowResult{}, &ApplicationError{Code: ErrorEntryNotFound, Message: notFound.Error(), EntryID: notFound.ID, Cause: err}
+	}
 	if err != nil {
 		return ShowResult{}, err
 	}
-	var rendered bytes.Buffer
-	presenters.RenderShow(&rendered, showResult, presenters.ShowOptions{})
-	show := ShowResult{Project: runtime.options.Project, Entries: strings.TrimRight(rendered.String(), "\n")}
+	show := ShowResult{Project: runtime.options.Project, Entries: showResult.Structured(), Revision: snapshot.Revision(), Missing: showResult.Missing}
 	for _, group := range showResult.Groups {
 		if group.Primary != nil {
 			if group.PrimaryID != "" {
@@ -324,6 +330,9 @@ func (a *Application) Search(ctx context.Context, identity RequestIdentity, proj
 	if !request.SyncMode.Valid() {
 		return SearchResult{}, &ApplicationError{Code: ErrorInvalidArgument, Message: "sdd: search synchronization mode is required: none, local, or all"}
 	}
+	if err := checkSearchLimits(request); err != nil {
+		return SearchResult{}, err
+	}
 	_, runtime, err := a.resolve(ctx, identity, project, AccessRead)
 	if err != nil {
 		return SearchResult{}, err
@@ -335,14 +344,15 @@ func (a *Application) Search(ctx context.Context, identity RequestIdentity, proj
 	defer selected.releaseInto(&err)
 	runtime = selected.runtime
 	snapshot := selected.snapshot
-	filter, err := publicGraphFilter(request)
+	filter, err := graphFilter(request.Filter)
 	if err != nil {
 		return SearchResult{}, err
 	}
+	includeSuperseded := request.IncludeSuperseded || slices.Contains(filter.Statuses, model.StatusSupersededBy)
 	q := query.SearchQuery{
 		SyncMode: request.SyncMode,
 		Terms:    request.Terms, Phrase: request.Phrase, Filter: filter,
-		IncludeSuperseded: request.IncludeSuperseded, Limit: request.Limit, MaxCitationsPerEntry: request.MaxCitations,
+		IncludeSuperseded: includeSuperseded, Limit: request.Limit, MaxCitationsPerEntry: request.MaxCitations,
 	}
 	members := []*searchTargetMember{{runtime: runtime, selected: selected}}
 	target := SearchTarget{state: &searchTargetState{members: members, mode: request.SyncMode}}
@@ -372,22 +382,17 @@ func (a *Application) Search(ctx context.Context, identity RequestIdentity, proj
 	if limit := q.EffectiveLimit(); len(searchResult.Entries) > limit {
 		searchResult.Entries = searchResult.Entries[:limit]
 	}
-	var rendered bytes.Buffer
-	presenters.RenderSearch(&rendered, searchResult, snapshot.graph)
-	search := SearchResult{Project: runtime.options.Project, Results: strings.TrimRight(rendered.String(), "\n"), Coverage: coverage}
+	search := SearchResult{Project: runtime.options.Project, Coverage: coverage, Revision: snapshot.Revision()}
 	for _, member := range coverage {
 		if !member.Complete {
 			search.Notice = "Search indexing is incomplete for the selected snapshots. Available matches are shown; retry later."
-			if search.Results != "" {
-				search.Results += "\n\n"
-			}
-			search.Results += search.Notice
 			break
 		}
 	}
 	for _, entry := range searchResult.Entries {
 		if entry.Entry != nil {
 			search.EntryIDs = append(search.EntryIDs, entry.DisplayID())
+			search.Hits = append(search.Hits, entry.Structured())
 		}
 	}
 	return search, nil
@@ -729,37 +734,73 @@ func dependencyUnavailable() error {
 	return &ApplicationError{Code: ErrorProjectUnavailable, Message: "dependency unavailable"}
 }
 
-// publicGraphFilter normalizes the request's type/layer/kind into a
-// GraphFilter. The MCP tool schema documents these as abbreviations ("s"/"d",
-// "tac", …) and agents pass them, so an unnormalized cast — matching the
-// canonical full names only — makes every filtered search silently return
-// nothing. Each field is normalized (abbrev → canonical) and validated;
-// an unrecognized value fails loud rather than building a filter that matches
-// no entry.
-func publicGraphFilter(request SearchRequest) (model.GraphFilter, error) {
-	filter := model.GraphFilter{}
-	if request.Type != "" {
-		t, ok := model.ParseTypeFilter(request.Type)
+// graphFilter maps a request's entry filter to the model's, failing on
+// unknown values.
+func graphFilter(f EntryFilter) (model.GraphFilter, error) {
+	out := model.GraphFilter{IDs: f.IDs, Participants: f.Participants, CreatedAfter: f.CreatedAfter, CreatedBefore: f.CreatedBefore}
+	for _, value := range f.Types {
+		t, err := parseEntryType(value)
+		if err != nil {
+			return model.GraphFilter{}, err
+		}
+		out.Types = append(out.Types, t)
+	}
+	for _, value := range f.Layers {
+		l, err := parseLayer(value)
+		if err != nil {
+			return model.GraphFilter{}, err
+		}
+		out.Layers = append(out.Layers, l)
+	}
+	for _, value := range f.Kinds {
+		k, err := parseKind(value)
+		if err != nil {
+			return model.GraphFilter{}, err
+		}
+		out.Kinds = append(out.Kinds, k)
+	}
+	statuses, err := parseStatusFilter(f.Statuses)
+	if err != nil {
+		return model.GraphFilter{}, err
+	}
+	out.Statuses = statuses
+	return out, nil
+}
+
+func parseEntryType(value types.EntryType) (model.EntryType, error) {
+	t := model.EntryType(value)
+	if t != model.TypeSignal && t != model.TypeDecision {
+		return "", &ApplicationError{Code: ErrorInvalidArgument, Message: fmt.Sprintf("sdd: unknown type %q", value)}
+	}
+	return t, nil
+}
+
+func parseLayer(value types.Layer) (model.Layer, error) {
+	l := model.Layer(value)
+	if _, ok := model.LayerAbbrev[l]; !ok {
+		return "", &ApplicationError{Code: ErrorInvalidArgument, Message: fmt.Sprintf("sdd: unknown layer %q", value)}
+	}
+	return l, nil
+}
+
+func parseKind(value types.Kind) (model.Kind, error) {
+	k := model.Kind(value)
+	if !model.IsKnownKind(k) {
+		return "", &ApplicationError{Code: ErrorInvalidArgument, Message: fmt.Sprintf("sdd: unknown kind %q", value)}
+	}
+	return k, nil
+}
+
+func parseStatusFilter(labels []types.StatusKind) ([]model.StatusKind, error) {
+	var out []model.StatusKind
+	for _, label := range labels {
+		k, ok := model.ParseStatusLabel(label)
 		if !ok {
-			return model.GraphFilter{}, &ApplicationError{Code: ErrorInvalidArgument, Message: fmt.Sprintf("sdd: unknown type %q (want s, d, signal, or decision)", request.Type)}
+			return nil, &ApplicationError{Code: ErrorInvalidArgument, Message: fmt.Sprintf("sdd: unknown status %q", label)}
 		}
-		filter.Type = t
+		out = append(out, k)
 	}
-	if request.Layer != "" {
-		l, ok := model.ParseLayerFilter(request.Layer)
-		if !ok {
-			return model.GraphFilter{}, &ApplicationError{Code: ErrorInvalidArgument, Message: fmt.Sprintf("sdd: unknown layer %q (want stg, cpt, tac, ops, prc, or the full name)", request.Layer)}
-		}
-		filter.Layer = l
-	}
-	if request.Kind != "" {
-		k := model.Kind(request.Kind)
-		if !model.IsKnownKind(k) {
-			return model.GraphFilter{}, &ApplicationError{Code: ErrorInvalidArgument, Message: fmt.Sprintf("sdd: unknown kind %q", request.Kind)}
-		}
-		filter.Kind = k
-	}
-	return filter, nil
+	return out, nil
 }
 
 // oneLineError compacts a (possibly multi-line, joined) spec error into one

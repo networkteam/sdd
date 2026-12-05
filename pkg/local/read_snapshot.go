@@ -65,7 +65,7 @@ func (s *FilesystemGraphStore) AcquireSnapshot(ctx context.Context, q app.Snapsh
 		return nil, err
 	}
 	if q.ExactRevision != "" && q.ExactRevision != revision {
-		return nil, fmt.Errorf("sdd: exact source revision is no longer retained")
+		return nil, fmt.Errorf("exact source revision is no longer retained: %w", app.ErrRevisionUnavailable)
 	}
 	if q.IncludesRevision != "" {
 		ok, err := s.includesRevision(ctx, revision, q.IncludesRevision)

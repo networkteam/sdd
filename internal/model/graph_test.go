@@ -465,17 +465,17 @@ func TestFilter(t *testing.T) {
 		entry("20260406-100200-d-tac-ccc"),
 	})
 
-	signals := g.Filter(GraphFilter{Type: TypeSignal})
+	signals := g.Filter(GraphFilter{Types: []EntryType{TypeSignal}})
 	if len(signals) != 2 {
 		t.Errorf("Filter(signal) = %d, want 2", len(signals))
 	}
 
-	tactical := g.Filter(GraphFilter{Layer: LayerTactical})
+	tactical := g.Filter(GraphFilter{Layers: []Layer{LayerTactical}})
 	if len(tactical) != 2 {
 		t.Errorf("Filter(tactical) = %d, want 2", len(tactical))
 	}
 
-	tacSignals := g.Filter(GraphFilter{Type: TypeSignal, Layer: LayerTactical})
+	tacSignals := g.Filter(GraphFilter{Types: []EntryType{TypeSignal}, Layers: []Layer{LayerTactical}})
 	if len(tacSignals) != 1 {
 		t.Errorf("Filter(signal, tactical) = %d, want 1", len(tacSignals))
 	}
@@ -512,12 +512,12 @@ func TestFilterOpenOnly(t *testing.T) {
 	assertNotContains(t, ids, "20260406-100200-d-tac-ccc", "closed decision")
 	assertNotContains(t, ids, "20260406-100300-d-tac-ddd", "superseded decision")
 
-	openSignals := g.Filter(GraphFilter{Type: TypeSignal, OpenOnly: true})
+	openSignals := g.Filter(GraphFilter{Types: []EntryType{TypeSignal}, OpenOnly: true})
 	if len(openSignals) != 1 {
 		t.Errorf("Filter(signal, OpenOnly) = %d, want 1", len(openSignals))
 	}
 
-	openDecisions := g.Filter(GraphFilter{Type: TypeDecision, OpenOnly: true})
+	openDecisions := g.Filter(GraphFilter{Types: []EntryType{TypeDecision}, OpenOnly: true})
 	if len(openDecisions) != 1 {
 		t.Errorf("Filter(decision, OpenOnly) = %d, want 1", len(openDecisions))
 	}
@@ -529,7 +529,7 @@ func TestFilterOpenOnlyWithLayerFilter(t *testing.T) {
 		entry("20260406-100100-s-ops-bbb"),
 	})
 
-	tacOpen := g.Filter(GraphFilter{Type: TypeSignal, Layer: LayerTactical, OpenOnly: true})
+	tacOpen := g.Filter(GraphFilter{Types: []EntryType{TypeSignal}, Layers: []Layer{LayerTactical}, OpenOnly: true})
 	if len(tacOpen) != 1 {
 		t.Fatalf("Filter(signal, tactical, OpenOnly) = %d, want 1", len(tacOpen))
 	}
@@ -660,49 +660,49 @@ func TestFilterWithKind(t *testing.T) {
 	})
 
 	// Kind=contract: only contract decisions
-	contracts := g.Filter(GraphFilter{Kind: KindContract, OpenOnly: true})
+	contracts := g.Filter(GraphFilter{Kinds: []Kind{KindContract}, OpenOnly: true})
 	if len(contracts) != 1 || contracts[0].ID != "20260406-100000-d-cpt-aaa" {
 		t.Fatalf("Filter(contract) = %v, want [aaa]", entryIDs(contracts))
 	}
 
 	// Kind=directive: only directive decisions
-	directives := g.Filter(GraphFilter{Kind: KindDirective, OpenOnly: true})
+	directives := g.Filter(GraphFilter{Kinds: []Kind{KindDirective}, OpenOnly: true})
 	if len(directives) != 1 || directives[0].ID != "20260406-100100-d-tac-bbb" {
 		t.Fatalf("Filter(directive) = %v, want [bbb]", entryIDs(directives))
 	}
 
 	// Kind=plan: only plan decisions
-	plans := g.Filter(GraphFilter{Kind: KindPlan, OpenOnly: true})
+	plans := g.Filter(GraphFilter{Kinds: []Kind{KindPlan}, OpenOnly: true})
 	if len(plans) != 1 || plans[0].ID != "20260406-100150-d-tac-ppp" {
 		t.Fatalf("Filter(plan) = %v, want [ppp]", entryIDs(plans))
 	}
 
 	// Kind=activity: only activity decisions
-	activities := g.Filter(GraphFilter{Kind: KindActivity, OpenOnly: true})
+	activities := g.Filter(GraphFilter{Kinds: []Kind{KindActivity}, OpenOnly: true})
 	if len(activities) != 1 || activities[0].ID != "20260406-100155-d-tac-act" {
 		t.Fatalf("Filter(activity) = %v, want [act]", entryIDs(activities))
 	}
 
 	// Kind=aspiration: only aspiration decisions
-	aspirations := g.Filter(GraphFilter{Kind: KindAspiration, OpenOnly: true})
+	aspirations := g.Filter(GraphFilter{Kinds: []Kind{KindAspiration}, OpenOnly: true})
 	if len(aspirations) != 1 || aspirations[0].ID != "20260406-100158-d-stg-asp" {
 		t.Fatalf("Filter(aspiration) = %v, want [asp]", entryIDs(aspirations))
 	}
 
 	// Kind=gap: signal kinds now filter too (two-type system — both types carry kind).
-	gaps := g.Filter(GraphFilter{Kind: KindGap, OpenOnly: true})
+	gaps := g.Filter(GraphFilter{Kinds: []Kind{KindGap}, OpenOnly: true})
 	if len(gaps) != 1 || gaps[0].ID != "20260406-100200-s-tac-gap" {
 		t.Fatalf("Filter(gap) = %v, want [gap]", entryIDs(gaps))
 	}
 
 	// Kind=insight
-	insights := g.Filter(GraphFilter{Kind: KindInsight, OpenOnly: true})
+	insights := g.Filter(GraphFilter{Kinds: []Kind{KindInsight}, OpenOnly: true})
 	if len(insights) != 1 || insights[0].ID != "20260406-100220-s-stg-ins" {
 		t.Fatalf("Filter(insight) = %v, want [ins]", entryIDs(insights))
 	}
 
 	// Kind=fact
-	facts := g.Filter(GraphFilter{Kind: KindFact, OpenOnly: true})
+	facts := g.Filter(GraphFilter{Kinds: []Kind{KindFact}, OpenOnly: true})
 	if len(facts) != 1 || facts[0].ID != "20260406-100240-s-tac-fct" {
 		t.Fatalf("Filter(fact) = %v, want [fct]", entryIDs(facts))
 	}

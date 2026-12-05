@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"fmt"
+	"maps"
 	"path"
 	"sort"
 	"strings"
@@ -52,32 +53,43 @@ func (r *ProjectRuntime) vectorSearch(ctx context.Context, snapshot *Snapshot, a
 	}
 
 	limit := request.EffectiveLimit()
-	// Oversample chunks so the per-entry roll-up still fills top-N after
-	// read-time filtering — a single large entry can own many chunks.
-	chunkLimit := limit * 10
-	if chunkLimit < 50 {
-		chunkLimit = 50
+	// Filters drop hits after the index's cut, so the chunk count widens until
+	// the ranking is final (see model.VectorRankingFinal).
+	asked := model.VectorChunkLimit(limit, !request.Filter.IsZero())
+	candidates := candidateSet(snapshot.graph, request, r.options.ExcludeEmbeddedFromIndex)
+	if hashes == nil {
+		hashes = map[string]string{}
 	}
-	hits, err := r.options.SearchIndex.Nearest(ctx, []IndexNamespace{namespace}, embedded.Vectors[0], chunkLimit)
-	if err != nil {
-		return nil, err
-	}
-
-	if request.SyncMode == query.SearchSyncNone {
-		candidates := candidateSet(snapshot.graph, request, r.options.ExcludeEmbeddedFromIndex)
-		var entries []*model.Entry
-		for _, hit := range hits {
-			if entry, ok := candidates[hit.EntryID]; ok && hit.EntryHash != "" {
-				entries = append(entries, entry)
-				delete(candidates, hit.EntryID)
-			}
-		}
-		hashes, err = r.currentEntryHashes(ctx, entries, attachments)
+	var vector *query.SearchResult
+	for {
+		hits, err := r.options.SearchIndex.Nearest(ctx, []IndexNamespace{namespace}, embedded.Vectors[0], asked)
 		if err != nil {
 			return nil, err
 		}
+		if request.SyncMode == query.SearchSyncNone {
+			var entries []*model.Entry
+			for _, hit := range hits {
+				if entry, ok := candidates[hit.EntryID]; ok && hit.EntryHash != "" {
+					entries = append(entries, entry)
+					delete(candidates, hit.EntryID)
+				}
+			}
+			added, err := r.currentEntryHashes(ctx, entries, attachments)
+			if err != nil {
+				return nil, err
+			}
+			maps.Copy(hashes, added)
+		}
+		vector = r.vectorResult(snapshot.graph, request, hits, hashes)
+		scores := make([]float32, len(vector.Entries))
+		for i, e := range vector.Entries {
+			scores[i] = e.Score
+		}
+		if model.VectorRankingFinal(scores, limit, asked, len(hits), model.VectorScoreBound(lowestHitScore(hits), minStatusMultiplier, 1)) {
+			break
+		}
+		asked *= 2
 	}
-	vector := r.vectorResult(snapshot.graph, request, hits, hashes)
 	if len(request.Terms) == 0 {
 		return vector, nil
 	}
@@ -129,7 +141,7 @@ func (r *ProjectRuntime) vectorResult(graph *model.Graph, request query.SearchQu
 		score := float32(hit.Score) * publicStatusMultiplier(graph.DerivedStatus(entry).Kind)
 		row := byEntry[entry.ID]
 		if row == nil {
-			row = &query.SearchEntry{Entry: entry, Score: score}
+			row = &query.SearchEntry{Entry: entry, Owner: graph, Score: score}
 			byEntry[entry.ID] = row
 		}
 		if score > row.Score {
@@ -265,4 +277,19 @@ func publicSnippet(body string) string {
 		return body[:177] + "..."
 	}
 	return body
+}
+
+// minStatusMultiplier is the smallest factor publicStatusMultiplier applies;
+// the largest is 1.
+const minStatusMultiplier = 0.25
+
+func lowestHitScore(hits []ScoredChunkHit) float32 {
+	if len(hits) == 0 {
+		return 0
+	}
+	low := float32(hits[0].Score)
+	for _, h := range hits[1:] {
+		low = min(low, float32(h.Score))
+	}
+	return low
 }
