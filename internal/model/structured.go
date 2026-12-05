@@ -195,13 +195,11 @@ func structuredRelations(relations []string) []types.Relation {
 	return out
 }
 
-// cloneProcedureSpec copies s down to its maps and slices so a caller cannot
-// change the graph's entry through the exported form. Literal values (Default,
-// Args values) are shared; decoding produces only scalars, lists and maps of
-// them, which no caller mutates in place.
+// cloneProcedureSpec copies s, literal values included, so a caller cannot
+// change the graph's entry through the exported form.
 func cloneProcedureSpec(s types.ProcedureSpec) types.ProcedureSpec {
-	s.Params = maps.Clone(s.Params)
-	s.State = maps.Clone(s.State)
+	s.Params = cloneVars(s.Params)
+	s.State = cloneVars(s.State)
 	s.Framing = cloneInjects(s.Framing)
 	s.Steps = slices.Clone(s.Steps)
 	for i, step := range s.Steps {
@@ -227,7 +225,39 @@ func cloneProcedureSpec(s types.ProcedureSpec) types.ProcedureSpec {
 func cloneInjects(in []types.ProcedureInject) []types.ProcedureInject {
 	out := slices.Clone(in)
 	for i := range out {
-		out[i].Args = maps.Clone(out[i].Args)
+		if out[i].Args != nil {
+			out[i].Args = cloneLiteral(out[i].Args).(map[string]any)
+		}
 	}
 	return out
+}
+
+func cloneVars(in map[string]types.ProcedureVar) map[string]types.ProcedureVar {
+	out := maps.Clone(in)
+	for name, v := range out {
+		v.Default = cloneLiteral(v.Default)
+		out[name] = v
+	}
+	return out
+}
+
+// cloneLiteral deep-copies a decoded YAML literal: scalars, lists and maps of
+// them.
+func cloneLiteral(v any) any {
+	switch v := v.(type) {
+	case []any:
+		out := make([]any, len(v))
+		for i, item := range v {
+			out[i] = cloneLiteral(item)
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for k, item := range v {
+			out[k] = cloneLiteral(item)
+		}
+		return out
+	default:
+		return v
+	}
 }

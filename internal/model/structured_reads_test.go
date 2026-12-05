@@ -137,6 +137,43 @@ func TestListEntriesFiltersSortsAndFacets(t *testing.T) {
 	}
 }
 
+func TestStructuredEntryCopiesSpecLiterals(t *testing.T) {
+	proc, err := model.ParseEntry("20260103-100000-d-prc-prc.md", `---
+type: decision
+layer: prc
+kind: procedure
+canonical: move
+state:
+    tags: {type: list<text>, default: [a, {nested: [b]}]}
+steps:
+    - id: work
+      inject:
+        - {fn: q, args: {ids: [x], opts: {deep: [y]}}}
+---
+
+Body.
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := model.NewGraph([]*model.Entry{proc})
+	got := g.StructuredEntry(proc, "", false).Procedure
+	got.State["tags"].Default.([]any)[1].(map[string]any)["nested"].([]any)[0] = "changed"
+	got.Steps[0].Inject[0].Args["ids"].([]any)[0] = "changed"
+	got.Steps[0].Inject[0].Args["opts"].(map[string]any)["deep"].([]any)[0] = "changed"
+
+	again := g.StructuredEntry(proc, "", false).Procedure
+	if v := again.State["tags"].Default.([]any)[1].(map[string]any)["nested"].([]any)[0]; v != "b" {
+		t.Errorf("nested default = %v, want b", v)
+	}
+	if v := again.Steps[0].Inject[0].Args["ids"].([]any)[0]; v != "x" {
+		t.Errorf("args list = %v, want x", v)
+	}
+	if v := again.Steps[0].Inject[0].Args["opts"].(map[string]any)["deep"].([]any)[0]; v != "y" {
+		t.Errorf("nested args = %v, want y", v)
+	}
+}
+
 func TestStructuredEntryCarriesDerivedStatus(t *testing.T) {
 	g := listFixture(t)
 	got := g.StructuredEntry(g.ByID["20260101-100000-s-tac-gap"], "dep", true)

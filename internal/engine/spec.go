@@ -213,6 +213,8 @@ func injectCall(iy types.ProcedureInject) InjectCall {
 	if call.Cap.MaxBytes == 0 && call.Args != nil {
 		if n, ok := intArg(call.Args["maxBytes"]); ok && n > 0 {
 			call.Cap.MaxBytes = n
+			// Args belongs to the graph's entry; fold on a copy.
+			call.Args = maps.Clone(call.Args)
 			delete(call.Args, "maxBytes")
 		}
 	}
