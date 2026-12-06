@@ -65,9 +65,6 @@ type TruncatedRef struct {
 }
 
 // ShowTree holds the upstream and downstream chains for a single primary entry.
-// Primary-derived attributes (status, supersede trail, effective topics) are
-// computed during the build so presenters consume precomputed values and stay
-// pure — no graph traversal at render time.
 type ShowTree struct {
 	Primary *Entry
 	// PrimaryOwner is the graph Primary belongs to.
@@ -75,12 +72,9 @@ type ShowTree struct {
 	// PrimaryID is the display identity: bare for local and embedded
 	// entries, repo-prefixed (<repo-id>:<entry-id>) for a member graph's
 	// entry shown across the boundary.
-	PrimaryID            string
-	PrimaryStatus        Status
-	PrimarySupersedePath []string
-	PrimaryTopics        []TopicPath
-	Upstream             []ShowTreeItem
-	Downstream           []ShowTreeItem
+	PrimaryID  string
+	Upstream   []ShowTreeItem
+	Downstream []ShowTreeItem
 	// UpstreamTruncated and DownstreamTruncated name the primary's own
 	// children a chain budget or fan-out cap kept out of the direction
 	// entirely — the direction-level honest frontier.
@@ -185,20 +179,16 @@ func (g *Graph) BuildShowTreeBounded(id string, upDepth, downDepth int, budget S
 	markRendered(downstream, rendered)
 	rendered[key] = true
 
-	status, supersedePath := owner.QualifiedItemStatus(e)
 	return &ShowTree{
-		Primary:              e,
-		PrimaryOwner:         owner,
-		PrimaryID:            key,
-		PrimaryStatus:        status,
-		PrimarySupersedePath: supersedePath,
-		PrimaryTopics:        owner.EffectiveTopics(e),
-		Upstream:             upstream,
-		Downstream:           downstream,
-		UpstreamTruncated:    upstreamCut,
-		DownstreamTruncated:  downstreamCut,
-		UpstreamTotal:        len(upChildren),
-		DownstreamTotal:      len(downChildren),
+		Primary:             e,
+		PrimaryOwner:        owner,
+		PrimaryID:           key,
+		Upstream:            upstream,
+		Downstream:          downstream,
+		UpstreamTruncated:   upstreamCut,
+		DownstreamTruncated: downstreamCut,
+		UpstreamTotal:       len(upChildren),
+		DownstreamTotal:     len(downChildren),
 	}
 }
 

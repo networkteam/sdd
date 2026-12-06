@@ -47,18 +47,15 @@ func (gf *GraphFinder) Show(q query.ShowQuery) (*query.ShowResult, error) {
 		}
 
 		groups = append(groups, query.ShowGroup{
-			Primary:              tree.Primary,
-			PrimaryOwner:         tree.PrimaryOwner,
-			PrimaryID:            tree.PrimaryID,
-			PrimaryStatus:        tree.PrimaryStatus,
-			PrimarySupersedePath: tree.PrimarySupersedePath,
-			PrimaryTopics:        tree.PrimaryTopics,
-			Upstream:             tree.Upstream,
-			Downstream:           tree.Downstream,
-			UpstreamTruncated:    tree.UpstreamTruncated,
-			DownstreamTruncated:  tree.DownstreamTruncated,
-			UpstreamTotal:        tree.UpstreamTotal,
-			DownstreamTotal:      tree.DownstreamTotal,
+			Primary:             tree.Primary,
+			PrimaryOwner:        tree.PrimaryOwner,
+			PrimaryID:           tree.PrimaryID,
+			Upstream:            tree.Upstream,
+			Downstream:          tree.Downstream,
+			UpstreamTruncated:   tree.UpstreamTruncated,
+			DownstreamTruncated: tree.DownstreamTruncated,
+			UpstreamTotal:       tree.UpstreamTotal,
+			DownstreamTotal:     tree.DownstreamTotal,
 		})
 	}
 

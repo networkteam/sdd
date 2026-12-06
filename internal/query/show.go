@@ -34,9 +34,7 @@ const (
 )
 
 // ShowGroup is one primary's full tree: the primary entry, its upstream chain,
-// and its downstream chain. Primary-derived attributes (status, supersede
-// trail, effective topics) are carried alongside so presenters render without
-// touching the graph. Multiple groups are joined with separators.
+// and its downstream chain. Multiple groups are joined with separators.
 type ShowGroup struct {
 	Primary *model.Entry
 	// PrimaryOwner is the graph Primary belongs to.
@@ -44,12 +42,9 @@ type ShowGroup struct {
 	// PrimaryID is the display identity — repo-prefixed
 	// (<repo-id>:<entry-id>) when the primary lives in a connected repo's
 	// graph, bare otherwise.
-	PrimaryID            string
-	PrimaryStatus        model.Status
-	PrimarySupersedePath []string
-	PrimaryTopics        []model.TopicPath
-	Upstream             []model.ShowTreeItem
-	Downstream           []model.ShowTreeItem
+	PrimaryID  string
+	Upstream   []model.ShowTreeItem
+	Downstream []model.ShowTreeItem
 	// UpstreamTruncated and DownstreamTruncated carry the direction-level
 	// budget frontier from the tree build.
 	UpstreamTruncated   []model.TruncatedRef
