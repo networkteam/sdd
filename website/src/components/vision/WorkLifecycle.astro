@@ -1,5 +1,8 @@
 ---
+import Arrow from "./Arrow.astro";
 import DiagramFrame from "./DiagramFrame.astro";
+
+const STEP_X = [14, 166, 318, 470, 622, 774];
 ---
 
 <DiagramFrame
@@ -74,15 +77,11 @@ import DiagramFrame from "./DiagramFrame.astro";
         <text class="s-m" x="786" y="484">tried by real people</text>
       </g>
 
-      <g stroke="#52606d" stroke-width="1.3" fill="none">
-        <line x1="148" y1="463" x2="163" y2="463" marker-end="url(#ar-slate)"></line>
-        <line x1="300" y1="463" x2="315" y2="463" marker-end="url(#ar-slate)"></line>
-        <line x1="452" y1="463" x2="467" y2="463" marker-end="url(#ar-slate)"></line>
-        <line x1="604" y1="463" x2="619" y2="463" marker-end="url(#ar-slate)"></line>
-        <line x1="756" y1="463" x2="771" y2="463" marker-end="url(#ar-slate)"></line>
-      </g>
+      {STEP_X.slice(1).map((x, i) => (
+        <Arrow from={[STEP_X[i] + 132, 463]} fromDir={[1, 0]} to={[x, 463]} toDir={[1, 0]} variant="slate" heads="end" gap={3.5} />
+      ))}
 
-      <path d="M840 498 V 526 H 80 V 500" fill="none" stroke="#b45309" stroke-width="1.4" marker-end="url(#ar-amber)"></path>
+      <Arrow from={[840, 498]} fromDir={[0, 1]} via={[[840, 526], [80, 526]]} to={[80, 498]} toDir={[0, -1]} variant="amber" heads="end" width={1.4} radius={10} />
       <rect x="330" y="512" width="260" height="28" rx="7" fill="#ffffff"></rect>
       <text class="s-b" x="460" y="531" text-anchor="middle">what we learn starts the next turn</text>
     </svg>
@@ -126,15 +125,15 @@ import DiagramFrame from "./DiagramFrame.astro";
       </g>
 
       <g stroke="#52606d" stroke-width="1.1" fill="none">
-        <line x1="205" y1="140" x2="120" y2="98"></line>
-        <line x1="228" y1="140" x2="300" y2="98"></line>
-        <line x1="205" y1="164" x2="128" y2="202"></line>
-        <line x1="228" y1="164" x2="300" y2="204"></line>
+        <line x1="205" y1="133" x2="140" y2="110"></line>
+        <line x1="227" y1="133" x2="292" y2="104"></line>
+        <line x1="194" y1="172" x2="134" y2="192"></line>
+        <line x1="238" y1="172" x2="293" y2="196"></line>
       </g>
-      <circle cx="216" cy="140" r="11" fill="#ffffff" stroke="#3e4c59" stroke-width="1.6"></circle>
-      <path d="M197 168 a19 19 0 0 1 38 0" fill="none" stroke="#3e4c59" stroke-width="1.6"></path>
-      <text class="s-m" x="216" y="186" text-anchor="middle">one person holding</text>
-      <text class="s-m" x="216" y="199" text-anchor="middle">it all together</text>
+      <circle cx="216" cy="138" r="10" fill="#ffffff" stroke="#3e4c59" stroke-width="1.6"></circle>
+      <path d="M198 170 a18 18 0 0 1 36 0" fill="none" stroke="#3e4c59" stroke-width="1.6"></path>
+      <text class="s-m" x="216" y="194" text-anchor="middle">one person holding</text>
+      <text class="s-m" x="216" y="207" text-anchor="middle">it all together</text>
       <text class="s-note" x="14" y="278">Nothing here knows about anything else. The connections live in someone’s head.</text>
 
       <text class="s-eyebrow-t" x="492" y="28">AFTER: ONE FLOW, AND EVERY PIECE KEEPS ITS WHY</text>
@@ -157,11 +156,9 @@ import DiagramFrame from "./DiagramFrame.astro";
         <text class="s-m" x="860" y="174" text-anchor="middle">in the world</text>
       </g>
 
-      <g stroke="#0f766e" stroke-width="1.3" fill="none">
-        <line x1="590" y1="93" x2="603" y2="93" marker-end="url(#ar-teal)"></line>
-        <line x1="704" y1="93" x2="717" y2="93" marker-end="url(#ar-teal)"></line>
-        <path d="M816 93 C 850 93, 860 112, 860 137" marker-end="url(#ar-teal)"></path>
-      </g>
+      <Arrow from={[588, 93]} fromDir={[1, 0]} to={[606, 93]} toDir={[1, 0]} variant="works" heads="end" gap={3.5} />
+      <Arrow from={[702, 93]} fromDir={[1, 0]} to={[720, 93]} toDir={[1, 0]} variant="works" heads="end" gap={3.5} />
+      <Arrow from={[816, 93]} fromDir={[1, 0]} to={[860, 140]} toDir={[0, 1]} variant="works" heads="end" />
 
       <rect x="492" y="204" width="416" height="46" rx="10" fill="#f0f8f7" stroke="#0f766e" stroke-width="1.8"></rect>
       <use href="#mk-works" x="506" y="214" width="12" height="12"></use>

@@ -1,104 +1,116 @@
 ---
+import Arrow from "./Arrow.astro";
 import DiagramFrame from "./DiagramFrame.astro";
+import { headPoints } from "./arrows";
+
+const PEOPLE_X = [115, 345, 575, 805];
+const MOTIF_NODES = [[408, 430], [434, 421], [434, 439], [460, 430], [486, 421], [486, 439], [512, 430]];
+const MOTIF_LINKS = [[0, 1], [0, 2], [1, 3], [2, 3], [3, 4], [3, 5], [4, 6], [5, 6]];
 ---
 
 <DiagramFrame
   label="The collaboration view"
   caption="Every double-headed line is dialogue: nothing moves into the shared picture without a turn of conversation. Line style follows the same marks as everywhere else: firm where it works today, evenly dashed where the shape is decided, finely dashed where it is still an idea."
 >
-    <svg class="vision-diagram" viewBox="0 0 920 620" role="img" aria-labelledby="collabTitle collabDesc">
+    <svg class="vision-diagram" viewBox="0 0 920 688" role="img" aria-labelledby="collabTitle collabDesc">
       <title id="collabTitle">The collaboration view</title>
-      <desc id="collabDesc">Three people, each at a different surface and each paired with an agent, all in dialogue with a shared graph in the middle. An arc across the top shows person-to-person dialogue. Below the graph, three background agents work over it: intake, sync and review.</desc>
+      <desc id="collabDesc">Four people, each at a different surface and each paired with an agent, all in dialogue with a shared graph in the middle. A line across the top joins all four people in person-to-person dialogue. Below the graph, three background agents work over it: intake, sync and review.</desc>
 
-      <path d="M139 104 C 260 46, 660 46, 781 104" fill="none" stroke="#0f766e" stroke-width="1.4" marker-start="url(#ar-teal-r)" marker-end="url(#ar-teal)"></path>
-      <rect x="314" y="44" width="292" height="34" rx="8" fill="#ffffff"></rect>
-      <text class="s-b" x="460" y="58" text-anchor="middle">person to person: SDD prepares the meeting,</text>
-      <text class="s-b" x="460" y="70" text-anchor="middle">then sorts the notes into the record afterwards</text>
+      <path d="M115 87 L115 74 Q115 64 125 64 L795 64 Q805 64 805 74 L805 87 M345 64 L345 87 M575 64 L575 87" fill="none" stroke="#0f766e" stroke-width="1.4"></path>
+      {PEOPLE_X.map((x) => <polygon points={headPoints([x, 94], [0, 1], "works")} fill="#0f766e"></polygon>)}
+      <text class="s-b" x="460" y="34" text-anchor="middle">person to person: the meeting is prepared with SDD,</text>
+      <text class="s-b" x="460" y="48" text-anchor="middle">and afterwards, sorting its notes into the graph is a dialogue too</text>
 
       <g>
-        <circle cx="150" cy="112" r="11" fill="#ffffff" stroke="#3e4c59" stroke-width="1.6"></circle>
-        <path d="M131 140 a19 19 0 0 1 38 0" fill="none" stroke="#3e4c59" stroke-width="1.6"></path>
-        <text class="s-h2" x="150" y="162" text-anchor="middle">Project lead</text>
-        <rect x="52" y="174" width="196" height="26" rx="8" fill="#f0f8f7" stroke="#0f766e" stroke-width="1.3"></rect>
-        <use href="#mk-works" x="64" y="181" width="12" height="12"></use>
-        <text class="s-m" x="82" y="191">terminal with a coding agent</text>
-        <line x1="150" y1="200" x2="150" y2="216" stroke="#0f766e" stroke-width="1.3" marker-start="url(#ar-teal-r)" marker-end="url(#ar-teal)"></line>
-        <rect x="72" y="216" width="156" height="42" rx="10" fill="#ffffff" stroke="#0f766e" stroke-width="1.4"></rect>
-        <text class="s-h2" x="150" y="234" text-anchor="middle">agent</text>
-        <text class="s-m" x="150" y="248" text-anchor="middle">thinking partner</text>
-        <path d="M150 258 C 150 290, 300 290, 352 314" fill="none" stroke="#0f766e" stroke-width="1.3" marker-start="url(#ar-teal-r)" marker-end="url(#ar-teal)"></path>
+        <circle cx="115" cy="110" r="10" fill="#ffffff" stroke="#3e4c59" stroke-width="1.6"></circle>
+        <path d="M97 142 a18 18 0 0 1 36 0" fill="none" stroke="#3e4c59" stroke-width="1.6"></path>
+        <text class="s-h2" x="115" y="162" text-anchor="middle">Developer</text>
+        <rect x="17" y="174" width="196" height="26" rx="8" fill="#f0f8f7" stroke="#0f766e" stroke-width="1.3"></rect>
+        <use href="#mk-works" x="29" y="181" width="12" height="12"></use>
+        <text class="s-m" x="47" y="191">terminal with a coding agent</text>
+        <Arrow from={[115, 200]} fromDir={[0, 1]} to={[115, 236]} toDir={[0, 1]} variant="works" />
+        <rect x="37" y="236" width="156" height="42" rx="10" fill="#ffffff" stroke="#0f766e" stroke-width="1.4"></rect>
+        <text class="s-h2" x="115" y="254" text-anchor="middle">agent</text>
+        <text class="s-m" x="115" y="268" text-anchor="middle">thinking partner</text>
+        <Arrow from={[115, 278]} fromDir={[0, 1]} to={[300, 402]} toDir={[1, 0]} variant="works" gap={5} />
       </g>
 
       <g>
-        <circle cx="460" cy="112" r="11" fill="#ffffff" stroke="#3e4c59" stroke-width="1.6"></circle>
-        <path d="M441 140 a19 19 0 0 1 38 0" fill="none" stroke="#3e4c59" stroke-width="1.6"></path>
-        <text class="s-h2" x="460" y="162" text-anchor="middle">Product owner</text>
-        <rect x="362" y="174" width="196" height="26" rx="8" fill="#ffffff" stroke="#0f766e" stroke-width="1.3" stroke-dasharray="5 4"></rect>
-        <use href="#mk-decided" x="374" y="181" width="12" height="12"></use>
-        <text class="s-m" x="392" y="191">hosted, in the browser</text>
-        <line x1="460" y1="200" x2="460" y2="216" stroke="#0f766e" stroke-width="1.3" stroke-dasharray="4 3" marker-start="url(#ar-teal-r)" marker-end="url(#ar-teal)"></line>
-        <rect x="382" y="216" width="156" height="42" rx="10" fill="#ffffff" stroke="#0f766e" stroke-width="1.4"></rect>
-        <text class="s-h2" x="460" y="234" text-anchor="middle">agent</text>
-        <text class="s-m" x="460" y="248" text-anchor="middle">thinking partner</text>
-        <line x1="460" y1="258" x2="460" y2="300" stroke="#0f766e" stroke-width="1.3" stroke-dasharray="4 3" marker-start="url(#ar-teal-r)" marker-end="url(#ar-teal)"></line>
+        <circle cx="345" cy="110" r="10" fill="#ffffff" stroke="#3e4c59" stroke-width="1.6"></circle>
+        <path d="M327 142 a18 18 0 0 1 36 0" fill="none" stroke="#3e4c59" stroke-width="1.6"></path>
+        <text class="s-h2" x="345" y="162" text-anchor="middle">Project lead</text>
+        <rect x="247" y="174" width="196" height="26" rx="8" fill="#f0f8f7" stroke="#0f766e" stroke-width="1.3"></rect>
+        <use href="#mk-works" x="259" y="181" width="12" height="12"></use>
+        <text class="s-m" x="277" y="191">desktop app with an AI assistant</text>
+        <Arrow from={[345, 200]} fromDir={[0, 1]} to={[345, 236]} toDir={[0, 1]} variant="works" />
+        <rect x="267" y="236" width="156" height="42" rx="10" fill="#ffffff" stroke="#0f766e" stroke-width="1.4"></rect>
+        <text class="s-h2" x="345" y="254" text-anchor="middle">agent</text>
+        <text class="s-m" x="345" y="268" text-anchor="middle">thinking partner</text>
+        <Arrow from={[345, 278]} fromDir={[0, 1]} to={[345, 340]} toDir={[0, 1]} variant="works" gap={5} />
       </g>
 
       <g>
-        <circle cx="770" cy="112" r="11" fill="#ffffff" stroke="#3e4c59" stroke-width="1.6"></circle>
-        <path d="M751 140 a19 19 0 0 1 38 0" fill="none" stroke="#3e4c59" stroke-width="1.6"></path>
-        <text class="s-h2" x="770" y="162" text-anchor="middle">Designer</text>
-        <rect x="672" y="174" width="196" height="26" rx="8" fill="#ffffff" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="2.6 2.4"></rect>
-        <use href="#mk-idea" x="684" y="181" width="12" height="12"></use>
-        <text class="s-m" x="702" y="191">chat, voice, seeing it laid out</text>
-        <line x1="770" y1="200" x2="770" y2="216" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="2.6 2.4" marker-start="url(#ar-grey-r)" marker-end="url(#ar-grey)"></line>
-        <rect x="692" y="216" width="156" height="42" rx="10" fill="#ffffff" stroke="#0f766e" stroke-width="1.4"></rect>
-        <text class="s-h2" x="770" y="234" text-anchor="middle">agent</text>
-        <text class="s-m" x="770" y="248" text-anchor="middle">thinking partner</text>
-        <path d="M770 258 C 770 290, 620 290, 568 314" fill="none" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="2.6 2.4" marker-start="url(#ar-grey-r)" marker-end="url(#ar-grey)"></path>
+        <circle cx="575" cy="110" r="10" fill="#ffffff" stroke="#3e4c59" stroke-width="1.6"></circle>
+        <path d="M557 142 a18 18 0 0 1 36 0" fill="none" stroke="#3e4c59" stroke-width="1.6"></path>
+        <text class="s-h2" x="575" y="162" text-anchor="middle">Product owner</text>
+        <rect x="477" y="174" width="196" height="26" rx="8" fill="#ffffff" stroke="#0f766e" stroke-width="1.3" stroke-dasharray="5 4"></rect>
+        <use href="#mk-decided" x="489" y="181" width="12" height="12"></use>
+        <text class="s-m" x="507" y="191">hosted, in the browser</text>
+        <Arrow from={[575, 200]} fromDir={[0, 1]} to={[575, 236]} toDir={[0, 1]} variant="decided" />
+        <rect x="497" y="236" width="156" height="42" rx="10" fill="#ffffff" stroke="#0f766e" stroke-width="1.4"></rect>
+        <text class="s-h2" x="575" y="254" text-anchor="middle">agent</text>
+        <text class="s-m" x="575" y="268" text-anchor="middle">thinking partner</text>
+        <Arrow from={[575, 278]} fromDir={[0, 1]} to={[575, 340]} toDir={[0, 1]} variant="decided" gap={5} />
       </g>
 
       <g>
-        <rect x="350" y="300" width="220" height="106" rx="16" fill="#f0f8f7" stroke="#0f766e" stroke-width="2.2"></rect>
-        <use href="#mk-works" x="453" y="312" width="13" height="13"></use>
-        <text class="s-core-l" x="460" y="346" text-anchor="middle">The graph</text>
-        <text class="s-core-s" x="460" y="364" text-anchor="middle">one shared picture</text>
-        <text class="s-core-s" x="460" y="379" text-anchor="middle">of the project</text>
-        <g stroke="#0f766e" stroke-width="1" fill="#0f766e">
-          <line x1="410" y1="392" x2="440" y2="392"></line>
-          <line x1="440" y1="392" x2="466" y2="386"></line>
-          <line x1="466" y1="386" x2="492" y2="393"></line>
-          <line x1="492" y1="393" x2="512" y2="387"></line>
-          <circle cx="410" cy="392" r="2.6"></circle>
-          <circle cx="440" cy="392" r="2.6"></circle>
-          <circle cx="466" cy="386" r="2.6"></circle>
-          <circle cx="492" cy="393" r="2.6"></circle>
-          <circle cx="512" cy="387" r="2.6"></circle>
+        <circle cx="805" cy="110" r="10" fill="#ffffff" stroke="#3e4c59" stroke-width="1.6"></circle>
+        <path d="M787 142 a18 18 0 0 1 36 0" fill="none" stroke="#3e4c59" stroke-width="1.6"></path>
+        <text class="s-h2" x="805" y="162" text-anchor="middle">Designer</text>
+        <rect x="707" y="174" width="196" height="26" rx="8" fill="#ffffff" stroke="#94a3b8" stroke-width="1.3" stroke-dasharray="2.6 2.4"></rect>
+        <use href="#mk-idea" x="719" y="181" width="12" height="12"></use>
+        <text class="s-m" x="737" y="191">chat, voice, seeing it laid out</text>
+        <Arrow from={[805, 200]} fromDir={[0, 1]} to={[805, 236]} toDir={[0, 1]} variant="idea" />
+        <rect x="727" y="236" width="156" height="42" rx="10" fill="#ffffff" stroke="#0f766e" stroke-width="1.4"></rect>
+        <text class="s-h2" x="805" y="254" text-anchor="middle">agent</text>
+        <text class="s-m" x="805" y="268" text-anchor="middle">thinking partner</text>
+        <Arrow from={[805, 278]} fromDir={[0, 1]} to={[620, 402]} toDir={[-1, 0]} variant="idea" gap={5} />
+      </g>
+
+      <g>
+        <rect x="300" y="340" width="320" height="124" rx="16" fill="#f0f8f7" stroke="#0f766e" stroke-width="2.2"></rect>
+        <text class="s-core-l" x="460" y="374" text-anchor="middle">The graph</text>
+        <text class="s-core-s" x="460" y="392" text-anchor="middle">one shared picture</text>
+        <text class="s-core-s" x="460" y="407" text-anchor="middle">of the project</text>
+        <g stroke="#0f766e" stroke-width="1" stroke-opacity="0.45">
+          {MOTIF_LINKS.map(([a, b]) => <line x1={MOTIF_NODES[a][0]} y1={MOTIF_NODES[a][1]} x2={MOTIF_NODES[b][0]} y2={MOTIF_NODES[b][1]}></line>)}
         </g>
+        {MOTIF_NODES.map(([x, y]) => <circle cx={x} cy={y} r="2.8" fill="#0f766e"></circle>)}
       </g>
 
       <g>
-        <path d="M372 406 C 320 430, 240 432, 190 458" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="2.6 2.4" marker-start="url(#ar-grey-r)" marker-end="url(#ar-grey)"></path>
-        <line x1="460" y1="406" x2="460" y2="458" stroke="#0f766e" stroke-width="1.2" stroke-dasharray="4 3" marker-start="url(#ar-teal-r)" marker-end="url(#ar-teal)"></line>
-        <path d="M548 406 C 600 430, 680 432, 730 458" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="2.6 2.4" marker-start="url(#ar-grey-r)" marker-end="url(#ar-grey)"></path>
+        <Arrow from={[340, 464]} fromDir={[0, 1]} to={[158, 538]} toDir={[0, 1]} variant="idea" width={1.2} gap={5} />
+        <Arrow from={[460, 464]} fromDir={[0, 1]} to={[460, 538]} toDir={[0, 1]} variant="decided" width={1.2} gap={5} />
+        <Arrow from={[580, 464]} fromDir={[0, 1]} to={[762, 538]} toDir={[0, 1]} variant="idea" width={1.2} gap={5} />
 
-        <rect x="58" y="458" width="200" height="56" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="2.6 2.4"></rect>
-        <use href="#mk-idea" x="72" y="472" width="12" height="12"></use>
-        <text class="s-h2" x="92" y="482">intake</text>
-        <text class="s-m" x="72" y="500">brings the outside world in</text>
+        <rect x="58" y="538" width="200" height="56" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="2.6 2.4"></rect>
+        <use href="#mk-idea" x="72" y="552" width="12" height="12"></use>
+        <text class="s-h2" x="92" y="562">intake</text>
+        <text class="s-m" x="72" y="580">brings the outside world in</text>
 
-        <rect x="360" y="458" width="200" height="56" rx="10" fill="#ffffff" stroke="#0f766e" stroke-width="1.4" stroke-dasharray="5 4"></rect>
-        <use href="#mk-decided" x="374" y="472" width="12" height="12"></use>
-        <text class="s-h2" x="394" y="482">sync</text>
-        <text class="s-m" x="374" y="500">keeps everyone’s copy in step</text>
+        <rect x="360" y="538" width="200" height="56" rx="10" fill="#ffffff" stroke="#0f766e" stroke-width="1.4" stroke-dasharray="5 4"></rect>
+        <use href="#mk-decided" x="374" y="552" width="12" height="12"></use>
+        <text class="s-h2" x="394" y="562">sync</text>
+        <text class="s-m" x="374" y="580">keeps everyone’s copy in step</text>
 
-        <rect x="662" y="458" width="200" height="56" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="2.6 2.4"></rect>
-        <use href="#mk-idea" x="676" y="472" width="12" height="12"></use>
-        <text class="s-h2" x="696" y="482">review</text>
-        <text class="s-m" x="676" y="500">notices when two calls clash</text>
+        <rect x="662" y="538" width="200" height="56" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="2.6 2.4"></rect>
+        <use href="#mk-idea" x="676" y="552" width="12" height="12"></use>
+        <text class="s-h2" x="696" y="562">review</text>
+        <text class="s-m" x="676" y="580">notices when two calls clash</text>
 
-        <text class="s-eyebrow" x="460" y="546" text-anchor="middle">AGENTS WORKING IN THE BACKGROUND</text>
-        <text class="s-b" x="460" y="566" text-anchor="middle">Nobody is asking them anything; they work over the shared picture on their own.</text>
-        <text class="s-b" x="460" y="582" text-anchor="middle">They contribute according to rules and guidelines that live in the graph itself.</text>
+        <text class="s-eyebrow" x="460" y="628" text-anchor="middle">AGENTS WORKING IN THE BACKGROUND</text>
+        <text class="s-b" x="460" y="648" text-anchor="middle">Nobody is asking them anything; they work over the shared picture on their own.</text>
+        <text class="s-b" x="460" y="664" text-anchor="middle">They contribute according to rules and guidelines that live in the graph itself.</text>
       </g>
     </svg>
 </DiagramFrame>

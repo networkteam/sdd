@@ -1,6 +1,13 @@
 ---
 import { kinds, type EntryType } from "./kinds";
 
+interface Props {
+  // Page the tiles link to; empty links to cards on the current page.
+  cardsHref?: string;
+}
+
+const { cardsHref = "" } = Astro.props;
+
 const groups: { type: EntryType; label: string }[] = [
   { type: "signal", label: "Signals record something noticed" },
   { type: "decision", label: "Decisions record something committed to" },
@@ -17,7 +24,7 @@ const groups: { type: EntryType; label: string }[] = [
             .filter((k) => k.type === type)
             .map((k) => (
               <li>
-                <a class="kind-overview__tile" href={`#${k.id}`}>
+                <a class="kind-overview__tile" href={`${cardsHref}#${k.id}`}>
                   <span class="kind-overview__name">{k.name}</span>
                   <span class="kind-overview__question">{k.question}</span>
                 </a>
