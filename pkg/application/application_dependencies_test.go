@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -309,4 +310,71 @@ func hasHit(hits []types.SearchHit, displayID string) bool {
 		}
 	}
 	return false
+}
+
+// TestSearchAcrossReposListsAnEmbeddedEntryOnce: every member graph carries
+// the embedded base entries, so a search over the project and a dependency
+// finds each of them twice. It is one hit, under the same ID in EntryIDs and
+// Hits, and it does not take a second ranked slot.
+func TestSearchAcrossReposListsAnEmbeddedEntryOnce(t *testing.T) {
+	llm := pkgllm.RunnerFunc(func(context.Context, pkgllm.Request) (pkgllm.Result, error) {
+		return pkgllm.Result{Identity: pkgllm.Identity{Provider: "test", Model: "test"}}, nil
+	})
+	runtimes := map[sdd.ProjectID]*sdd.ProjectRuntime{}
+	for _, project := range []struct {
+		id           sdd.ProjectID
+		dependencies []sdd.RepoID
+	}{{id: "base", dependencies: []sdd.RepoID{"dep.example/a"}}, {id: "dep.example/a"}} {
+		snapshot, err := sdd.BuildSnapshot(t.Context(), sdd.SnapshotData{Project: project.id, Revision: "r1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		runtime, err := sdd.NewProjectRuntime(sdd.ProjectRuntimeOptions{Project: sdd.ProjectRef{ID: project.id}, DefaultBranch: "main", Graph: staticGraphStore{snapshot: snapshot}, Dependencies: project.dependencies, LLM: llm})
+		if err != nil {
+			t.Fatal(err)
+		}
+		runtimes[project.id] = runtime
+	}
+	access := &compositionAccess{runtimes: runtimes, permissions: map[string]map[sdd.ProjectID]compositionPermission{
+		"alice": {"base": {read: true}, "dep.example/a": {read: true}},
+	}}
+	root := t.TempDir()
+	sessions, err := localadapter.NewFilesystemSessionStoreAt(filepath.Join(root, "sessions"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	blobs, err := localadapter.NewFilesystemStagedBlobStoreAt(filepath.Join(root, "blobs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	application, err := sdd.NewApplication(sdd.ApplicationOptions{Access: access, Sessions: sessions, StagedBlobs: blobs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	search := func(limit int) sdd.SearchResult {
+		t.Helper()
+		result, err := application.Search(t.Context(), sdd.RequestIdentity{Subject: "alice"}, "base", sdd.SearchRequest{SyncMode: sdd.SearchSyncNone, Terms: []string{"procedure"}, Repos: []sdd.RepoID{"dep.example/a"}, Limit: limit})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+
+	all := search(sdd.MaxSearchLimit)
+	seen := map[string]bool{}
+	for i, hit := range all.Hits {
+		if all.EntryIDs[i] != hit.Entry.DisplayID {
+			t.Errorf("EntryIDs[%d] = %q, Hits[%d] = %q", i, all.EntryIDs[i], i, hit.Entry.DisplayID)
+		}
+		if seen[hit.Entry.DisplayID] {
+			t.Errorf("%s listed twice", hit.Entry.DisplayID)
+		}
+		seen[hit.Entry.DisplayID] = true
+	}
+	if len(all.Hits) < 2 {
+		t.Fatalf("want at least two distinct hits to rank, got %v", all.EntryIDs)
+	}
+	if top := search(2); !slices.Equal(top.EntryIDs, all.EntryIDs[:2]) {
+		t.Errorf("top two = %v, want %v", top.EntryIDs, all.EntryIDs[:2])
+	}
 }

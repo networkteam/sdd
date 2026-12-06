@@ -379,9 +379,6 @@ func (a *Application) Search(ctx context.Context, identity RequestIdentity, proj
 	}
 
 	sort.SliceStable(searchResult.Entries, func(i, j int) bool { return searchResult.Entries[i].Score > searchResult.Entries[j].Score })
-	if limit := q.EffectiveLimit(); len(searchResult.Entries) > limit {
-		searchResult.Entries = searchResult.Entries[:limit]
-	}
 	search := SearchResult{Project: runtime.options.Project, Coverage: coverage, Revision: snapshot.Revision()}
 	for _, member := range coverage {
 		if !member.Complete {
@@ -389,11 +386,23 @@ func (a *Application) Search(ctx context.Context, identity RequestIdentity, proj
 			break
 		}
 	}
+	// Every member graph carries the embedded entries, which keep one bare
+	// display ID; the best-ranked copy stands for them all.
+	listed := map[string]bool{}
 	for _, entry := range searchResult.Entries {
-		if entry.Entry != nil {
-			search.EntryIDs = append(search.EntryIDs, entry.DisplayID())
-			search.Hits = append(search.Hits, entry.Structured())
+		if len(search.Hits) == q.EffectiveLimit() {
+			break
 		}
+		if entry.Entry == nil {
+			continue
+		}
+		hit := entry.Structured()
+		if listed[hit.Entry.DisplayID] {
+			continue
+		}
+		listed[hit.Entry.DisplayID] = true
+		search.EntryIDs = append(search.EntryIDs, hit.Entry.DisplayID)
+		search.Hits = append(search.Hits, hit)
 	}
 	return search, nil
 }

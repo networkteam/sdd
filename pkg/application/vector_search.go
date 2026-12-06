@@ -97,7 +97,7 @@ func (r *ProjectRuntime) vectorSearch(ctx context.Context, snapshot *Snapshot, a
 	if err != nil {
 		return nil, err
 	}
-	return hybridResult(text, vector, limit), nil
+	return hybridResult(text, vector, limit, request.EffectiveMaxCitations()), nil
 }
 
 // Reconciliation needs the full graph; no-sync search verifies only candidate
@@ -231,7 +231,7 @@ func findTextForHybrid(ctx context.Context, graph *model.Graph, request query.Se
 	})
 }
 
-func hybridResult(text, vector *query.SearchResult, limit int) *query.SearchResult {
+func hybridResult(text, vector *query.SearchResult, limit, maxCitations int) *query.SearchResult {
 	rows := map[string]*query.SearchEntry{}
 	for _, source := range []struct {
 		result *query.SearchResult
@@ -242,6 +242,7 @@ func hybridResult(text, vector *query.SearchResult, limit int) *query.SearchResu
 			if row == nil {
 				copy := entry
 				copy.Score = 0
+				copy.Citations = nil
 				row = &copy
 				rows[entry.Entry.ID] = row
 			}
@@ -251,6 +252,7 @@ func hybridResult(text, vector *query.SearchResult, limit int) *query.SearchResu
 	}
 	result := &query.SearchResult{Mode: query.SearchModeHybrid}
 	for _, row := range rows {
+		row.Citations = distinctCitations(row.Citations, maxCitations)
 		result.Entries = append(result.Entries, *row)
 	}
 	sort.Slice(result.Entries, func(i, j int) bool { return result.Entries[i].Score > result.Entries[j].Score })
@@ -258,6 +260,29 @@ func hybridResult(text, vector *query.SearchResult, limit int) *query.SearchResu
 		result.Entries = result.Entries[:limit]
 	}
 	return result
+}
+
+// distinctCitations keeps the first max citations, dropping one that cites
+// the same chunk as an earlier one: both modes can cite it.
+func distinctCitations(citations []query.Citation, max int) []query.Citation {
+	type key struct {
+		breadcrumb, snippet, attachment string
+		summary, isAttachment           bool
+	}
+	seen := map[key]bool{}
+	var out []query.Citation
+	for _, c := range citations {
+		if len(out) == max {
+			break
+		}
+		k := key{strings.Join(c.Breadcrumb, "\x00"), c.Snippet, c.SourceAttachmentPath, c.IsSummary, c.IsAttachment}
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, c)
+	}
+	return out
 }
 
 func publicStatusMultiplier(kind model.StatusKind) float32 {

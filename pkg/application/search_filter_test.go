@@ -59,6 +59,24 @@ func TestSearchFilterTextModeFiltersByType(t *testing.T) {
 	}
 }
 
+func TestHybridSearchHonorsMaxCitations(t *testing.T) {
+	graphDir, cacheRoot := seedCounterGraph(t)
+	app := newCounterApp(t, graphDir, cacheRoot, &countingEmbeddings{})
+
+	// Term and phrase match the same entry, so its citations come from both
+	// modes.
+	res, err := searchFiltered(t, app, sdd.SearchRequest{SyncMode: sdd.SearchSyncAll, Terms: []string{"alpha"}, Phrase: "alpha", Limit: 1, MaxCitations: 1})
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if len(res.Hits) != 1 {
+		t.Fatalf("hits = %d, want 1", len(res.Hits))
+	}
+	if got := len(res.Hits[0].Citations); got != 1 {
+		t.Errorf("citations = %d, want 1: %+v", got, res.Hits[0].Citations)
+	}
+}
+
 func TestSearchFilterUnknownValuesFailLoud(t *testing.T) {
 	graphDir, cacheRoot := seedCounterGraph(t)
 	app := newCounterApp(t, graphDir, cacheRoot, &countingEmbeddings{})

@@ -53,8 +53,13 @@ func revisionStore(t *testing.T) (sdd.GraphStore, *[]sdd.SnapshotReadQuery) {
 	for i := range sdd.MaxChanges + 1 {
 		big = append(big, revisionDoc(fmt.Sprintf("20260102-1%d%02d%02d-s-tac-b%02d", i/3600, i/60%60, i%60, i%100), "gap", "tactical", "Gap", nil))
 	}
+	var wideRefs []any
+	for i := range sdd.MaxChanges {
+		wideRefs = append(wideRefs, map[string]any{"id": fmt.Sprintf("20260103-1%d%02d%02d-s-tac-w%02d", i/3600, i/60%60, i%60, i%100), "kind": "related"})
+	}
+	wide := append(slices.Clone(r2), revisionDoc("20260104-100000-s-tac-wid", "gap", "tactical", "Gap citing many", map[string]any{"refs": wideRefs}))
 	snapshots := map[string]*sdd.Snapshot{}
-	for rev, docs := range map[string][]sdd.EntryDocument{"r1": r1, "r2": r2, "big": big} {
+	for rev, docs := range map[string][]sdd.EntryDocument{"r1": r1, "r2": r2, "big": big, "wide": wide} {
 		s, err := sdd.BuildSnapshot(t.Context(), sdd.SnapshotData{Project: "base", Revision: rev, Entries: docs})
 		if err != nil {
 			t.Fatal(err)
@@ -401,10 +406,12 @@ func TestSearchAndListEntriesShareTheirFilter(t *testing.T) {
 
 func TestChangesRefusesDiffsAboveTheirBound(t *testing.T) {
 	app, _ := revisionApp(t)
-	_, err := app.Changes(t.Context(), reader, "base", sdd.ChangesRequest{From: "r2", To: "big"})
-	var appErr *sdd.ApplicationError
-	if !errors.As(err, &appErr) || appErr.Code != sdd.ErrorTooManyChanges {
-		t.Errorf("changes above the bound = %v", err)
+	for _, to := range []string{"big", "wide"} {
+		_, err := app.Changes(t.Context(), reader, "base", sdd.ChangesRequest{From: "r2", To: to})
+		var appErr *sdd.ApplicationError
+		if !errors.As(err, &appErr) || appErr.Code != sdd.ErrorTooManyChanges {
+			t.Errorf("changes to %s above the bound = %v", to, err)
+		}
 	}
 }
 

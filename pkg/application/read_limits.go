@@ -26,7 +26,8 @@ const (
 	MaxSearchTermBytes   = 500
 	MaxSearchPhraseBytes = 2000
 
-	// MaxChanges bounds the IDs a Changes result lists, over all three lists.
+	// MaxChanges bounds the IDs a Changes result lists, over all three lists
+	// and the ref IDs of added entries.
 	MaxChanges = 1000
 )
 
@@ -73,7 +74,11 @@ func checkSearchLimits(request SearchRequest) error {
 }
 
 func checkChangesSize(diff model.GraphDiff) error {
-	if n := len(diff.Added) + len(diff.StatusChanged) + len(diff.SummaryChanged); n > MaxChanges {
+	n := len(diff.Added) + len(diff.StatusChanged) + len(diff.SummaryChanged)
+	for _, added := range diff.Added {
+		n += len(added.RefIDs)
+	}
+	if n > MaxChanges {
 		return &ApplicationError{Code: ErrorTooManyChanges, Message: fmt.Sprintf("sdd: %d changes exceed the maximum of %d", n, MaxChanges)}
 	}
 	return nil
