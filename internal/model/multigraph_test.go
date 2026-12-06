@@ -224,3 +224,39 @@ func TestBuildShowTree_CrossRepoDedupByRepoAndEntry(t *testing.T) {
 		t.Errorf("second render must mark the remote node shown-above: %+v", dup.Upstream)
 	}
 }
+
+// TestBuildShowTree_DependencyEntryListsRefsFromTheOpeningGraph: a local
+// entry citing a dependency's entry shows below it when the read opens the
+// dependency's entry, and the local chain continues from there.
+func TestBuildShowTree_DependencyEntryListsRefsFromTheOpeningGraph(t *testing.T) {
+	rem := entry("20260401-090000-d-cpt-rem")
+	sib := entry("20260402-090000-s-tac-sib", withRefs("20260401-090000-d-cpt-rem"))
+	member := NewGraph([]*Entry{rem, sib})
+	plan := entry("20260410-100200-d-tac-pln")
+	plan.Refs = []Ref{{ID: otherRepo + ":20260401-090000-d-cpt-rem", Kind: RefKindAddresses, Desc: "remote basis"}}
+	done := entry("20260411-100200-s-tac-don", withRefs("20260410-100200-d-tac-pln"))
+	local := NewGraph([]*Entry{plan, done})
+	NewMultiGraph(local, []RepoID{otherRepo}, func(RepoID) (*Graph, error) { return member, nil })
+
+	tree := local.BuildShowTree(otherRepo+":20260401-090000-d-cpt-rem", 0, 2, map[string]bool{}, map[string]bool{})
+	if tree.DownstreamTotal != 2 {
+		t.Errorf("DownstreamTotal = %d, want 2 (member sibling and local plan)", tree.DownstreamTotal)
+	}
+	var got []string
+	for _, item := range tree.Downstream {
+		got = append(got, fmt.Sprintf("%d %s %s %q", item.Depth, item.NodeID(), item.RefKind, item.RefDesc))
+	}
+	want := []string{
+		`1 ` + otherRepo + `:20260402-090000-s-tac-sib related ""`,
+		`1 20260410-100200-d-tac-pln addresses "remote basis"`,
+		`2 20260411-100200-s-tac-don related ""`,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("downstream:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+
+	cut := local.BuildShowTreeBounded(otherRepo+":20260401-090000-d-cpt-rem", 0, 1, ShowTreeBudget{MaxChildren: 1}, map[string]bool{}, map[string]bool{})
+	if len(cut.DownstreamTruncated) != 1 || cut.DownstreamTruncated[0].ID != "20260410-100200-d-tac-pln" {
+		t.Errorf("truncated = %+v, want the local plan", cut.DownstreamTruncated)
+	}
+}

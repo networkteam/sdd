@@ -17,6 +17,9 @@ type Graph struct {
 	RefsTo       map[string][]string // reverse index: entry ID -> IDs that reference it
 	ClosedBy     map[string][]string // reverse index: entry ID -> IDs that close it
 	SupersededBy map[string][]string // reverse index: entry ID -> IDs that supersede it
+	// crossRefsTo is the reverse index of refs to other repos' entries:
+	// cross-repo ID -> IDs in this graph that reference it.
+	crossRefsTo map[string][]string
 	// InboundRefs is RefsTo resolved through supersession, keyed by live head
 	// with hop distance. Ranking-only: every other consumer needs RefsTo's
 	// literal keying (d-cpt-x6z).
@@ -77,6 +80,7 @@ func NewGraphWithLoadIssues(entries []*Entry, issues []LoadIssue) *Graph {
 		Entries:      entries,
 		ByID:         make(map[string]*Entry, len(entries)),
 		RefsTo:       make(map[string][]string),
+		crossRefsTo:  make(map[string][]string),
 		ClosedBy:     make(map[string][]string),
 		SupersededBy: make(map[string][]string),
 		InboundRefs:  make(map[string][]InboundRef),
@@ -87,12 +91,13 @@ func NewGraphWithLoadIssues(entries []*Entry, issues []LoadIssue) *Graph {
 		g.ByID[e.ID] = e
 	}
 
-	// Build reverse indexes. Cross-repo IDs are excluded: a remote target is
-	// not part of the local reverse index, and lifecycle edges never cross
-	// the repo boundary (validation warns on cross-repo closes/supersedes).
+	// Build reverse indexes. Refs to a remote target go to crossRefsTo, and
+	// lifecycle edges never cross the repo boundary (validation warns on
+	// cross-repo closes/supersedes).
 	for _, e := range entries {
 		for _, ref := range e.Refs {
 			if IsCrossRepoID(ref.ID) {
+				g.crossRefsTo[ref.ID] = append(g.crossRefsTo[ref.ID], e.ID)
 				continue
 			}
 			g.RefsTo[ref.ID] = append(g.RefsTo[ref.ID], e.ID)

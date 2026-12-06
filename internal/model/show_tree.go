@@ -139,7 +139,7 @@ func (g *Graph) BuildShowTreeBounded(id string, upDepth, downDepth int, budget S
 	}
 	key := owner.nodeKeyFor(e)
 	upChildren := upstreamChildren(e)
-	downChildren := owner.downstreamChildren(e.ID)
+	downChildren := owner.downstreamEdges(e)
 
 	// Upstream: expand primary's children (refs/closes/supersedes) directly.
 	// The primary itself is rendered separately by the presenter.
@@ -159,7 +159,7 @@ func (g *Graph) BuildShowTreeBounded(id string, upDepth, downDepth int, budget S
 		w := &treeWalk{budget: budget}
 		downVisited := map[string]bool{key: true}
 		downstream, downstreamCut = owner.expandDirection(downChildren, w, downVisited, rendered, func(child childEdge, visited map[string]bool) []ShowTreeItem {
-			return owner.buildDownstream(child.id, 1, child.relations, child.refKind, child.refDesc, downDepth, w, visited, rendered, primaries)
+			return child.in(owner).buildDownstream(child.id, 1, child.relations, child.refKind, child.refDesc, downDepth, w, visited, rendered, primaries)
 		})
 	}
 
@@ -219,7 +219,16 @@ type childEdge struct {
 	relations []string
 	refKind   RefKind
 	refDesc   string
-	order     int // insertion order for stable sort
+	order     int    // insertion order for stable sort
+	from      *Graph // graph id resolves in; nil for the graph walking the edge
+}
+
+// in returns the graph the edge's id resolves in when g walks it.
+func (c childEdge) in(g *Graph) *Graph {
+	if c.from != nil {
+		return c.from
+	}
+	return g
 }
 
 // upstreamChildren merges refs, closes, supersedes edges for an entry
@@ -307,6 +316,30 @@ func (g *Graph) downstreamChildren(id string) []childEdge {
 		return ei.Time.Before(ej.Time)
 	})
 	return result
+}
+
+// downstreamEdges is downstreamChildren of e plus the refs to e from the
+// graph the read opened, when e belongs to a dependency: the dependency's
+// reverse index cannot hold edges from a graph that depends on it.
+func (g *Graph) downstreamEdges(e *Entry) []childEdge {
+	edges := g.downstreamChildren(e.ID)
+	local := g.multi.local()
+	if local == nil || local == g || e.Embedded {
+		return edges
+	}
+	target := g.nodeKeyFor(e)
+	for _, id := range local.crossRefsTo[target] {
+		kind, desc := refMetaFrom(local.ByID[id], target)
+		edges = append(edges, childEdge{id: id, relations: []string{"refd-by"}, refKind: kind, refDesc: desc, from: local})
+	}
+	sort.SliceStable(edges, func(i, j int) bool {
+		ei, ej := edges[i].in(g).ByID[edges[i].id], edges[j].in(g).ByID[edges[j].id]
+		if ei == nil || ej == nil {
+			return edges[i].id < edges[j].id
+		}
+		return ei.Time.Before(ej.Time)
+	})
+	return edges
 }
 
 // refMetaFrom returns the kind and desc from source's Ref pointing at
@@ -439,10 +472,8 @@ func (g *Graph) buildUpstream(edgeID string, depth int, relations []string, refK
 }
 
 // buildDownstream walks the downstream graph in DFS pre-order with depth
-// limit. Downstream edges come from per-graph reverse indexes, which never
-// hold cross-repo IDs (cross-graph backlinks are out of scope) — but a
-// remote primary's within-graph downstream traverses its member graph the
-// same way upstream does.
+// limit. A dependency's entry gets its own graph's downstream edges and the
+// refs from the graph the read opened (see downstreamEdges).
 func (g *Graph) buildDownstream(edgeID string, depth int, relations []string, refKind RefKind, refDesc string, maxDepth int, w *treeWalk, visited, rendered, primaries map[string]bool) []ShowTreeItem {
 	e, owner, ok := g.ResolveAcross(edgeID)
 	if !ok {
@@ -479,7 +510,7 @@ func (g *Graph) buildDownstream(edgeID string, depth int, relations []string, re
 	visited[key] = true
 	w.nodes++
 
-	children := owner.downstreamChildren(e.ID)
+	children := owner.downstreamEdges(e)
 	if depth >= maxDepth && len(children) > 0 {
 		item.Truncated = owner.unvisitedRefs(children, visited, rendered)
 		return []ShowTreeItem{item}
@@ -498,7 +529,7 @@ func (g *Graph) buildDownstream(edgeID string, depth int, relations []string, re
 			result[0].TruncatedReason = "chain budget"
 			break
 		}
-		result = append(result, owner.buildDownstream(child.id, depth+1, child.relations, child.refKind, child.refDesc, maxDepth, w, visited, rendered, primaries)...)
+		result = append(result, child.in(owner).buildDownstream(child.id, depth+1, child.relations, child.refKind, child.refDesc, maxDepth, w, visited, rendered, primaries)...)
 	}
 	return result
 }
@@ -511,7 +542,7 @@ func (g *Graph) unvisitedRefs(children []childEdge, visited, rendered map[string
 	for _, c := range children {
 		key := c.id
 		var kind Kind
-		if e, owner, ok := g.ResolveAcross(c.id); ok {
+		if e, owner, ok := c.in(g).ResolveAcross(c.id); ok {
 			key = owner.nodeKeyFor(e)
 			kind = e.Kind
 		}

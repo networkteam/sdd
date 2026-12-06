@@ -378,3 +378,72 @@ func TestSearchAcrossReposListsAnEmbeddedEntryOnce(t *testing.T) {
 		t.Errorf("top two = %v, want %v", top.EntryIDs, all.EntryIDs[:2])
 	}
 }
+
+// TestShowListsRefsFromTheOpeningProject: a plan in the project addresses a
+// gap in a dependency. Opening the gap through the project lists the plan
+// below it, as opening the plan lists the gap above.
+func TestShowListsRefsFromTheOpeningProject(t *testing.T) {
+	const gap, plan = "20260713-040000-s-tac-gap", "20260714-040000-d-tac-pln"
+	documents := map[sdd.ProjectID][]sdd.EntryDocument{
+		"base": {{LogicalPath: "2026/07/14-040000-d-tac-pln.md", Body: "A plan.", Frontmatter: map[string]any{
+			"type": "decision", "kind": "plan", "layer": "tactical", "summary": "A plan.",
+			"refs": []any{map[string]any{"id": "dep.example/a:" + gap, "kind": "addresses", "desc": "the gap it closes"}},
+		}}},
+		"dep.example/a": {{LogicalPath: "2026/07/13-040000-s-tac-gap.md", Body: "A gap.", Frontmatter: map[string]any{
+			"type": "signal", "kind": "gap", "layer": "tactical", "summary": "A gap.",
+		}}},
+	}
+	llm := pkgllm.RunnerFunc(func(context.Context, pkgllm.Request) (pkgllm.Result, error) {
+		return pkgllm.Result{Identity: pkgllm.Identity{Provider: "test", Model: "test"}}, nil
+	})
+	runtimes := map[sdd.ProjectID]*sdd.ProjectRuntime{}
+	for _, project := range []struct {
+		id           sdd.ProjectID
+		dependencies []sdd.RepoID
+	}{{id: "base", dependencies: []sdd.RepoID{"dep.example/a"}}, {id: "dep.example/a"}} {
+		snapshot, err := sdd.BuildSnapshot(t.Context(), sdd.SnapshotData{Project: project.id, Revision: "r1", Entries: documents[project.id]})
+		if err != nil {
+			t.Fatal(err)
+		}
+		runtime, err := sdd.NewProjectRuntime(sdd.ProjectRuntimeOptions{Project: sdd.ProjectRef{ID: project.id}, DefaultBranch: "main", Graph: staticGraphStore{snapshot: snapshot}, Dependencies: project.dependencies, LLM: llm})
+		if err != nil {
+			t.Fatal(err)
+		}
+		runtimes[project.id] = runtime
+	}
+	access := &compositionAccess{runtimes: runtimes, permissions: map[string]map[sdd.ProjectID]compositionPermission{
+		"alice": {"base": {read: true}, "dep.example/a": {read: true}},
+	}}
+	root := t.TempDir()
+	sessions, err := localadapter.NewFilesystemSessionStoreAt(filepath.Join(root, "sessions"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	blobs, err := localadapter.NewFilesystemStagedBlobStoreAt(filepath.Join(root, "blobs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	application, err := sdd.NewApplication(sdd.ApplicationOptions{Access: access, Sessions: sessions, StagedBlobs: blobs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	show := func(request sdd.ShowRequest) types.ShownEntry {
+		t.Helper()
+		result, err := application.Show(t.Context(), sdd.RequestIdentity{Subject: "alice"}, "base", request)
+		if err != nil || len(result.Entries) != 1 {
+			t.Fatalf("Show = %+v, %v", result, err)
+		}
+		return result.Entries[0]
+	}
+
+	if up := show(sdd.ShowRequest{IDs: []string{plan}, UpDepth: 1}); len(up.Upstream) != 1 || up.Upstream[0].TargetID != "dep.example/a:"+gap {
+		t.Fatalf("plan upstream = %+v", up.Upstream)
+	}
+	down := show(sdd.ShowRequest{IDs: []string{"dep.example/a:" + gap}, DownDepth: 1})
+	if down.DownstreamTotal != 1 || len(down.Downstream) != 1 || down.Downstream[0].TargetID != plan || down.Downstream[0].RefDesc != "the gap it closes" {
+		t.Errorf("gap downstream = %+v, total %d", down.Downstream, down.DownstreamTotal)
+	}
+	if unexpanded := show(sdd.ShowRequest{IDs: []string{"dep.example/a:" + gap}}); unexpanded.DownstreamTotal != 1 {
+		t.Errorf("unexpanded total = %d, want 1", unexpanded.DownstreamTotal)
+	}
+}
