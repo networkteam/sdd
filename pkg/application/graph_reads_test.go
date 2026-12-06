@@ -323,6 +323,36 @@ func TestSearchStatusFilterSupersededByIncludesSupersededEntries(t *testing.T) {
 	}
 }
 
+func TestShowPagesThroughDirectLinks(t *testing.T) {
+	app, _ := revisionApp(t)
+	full, err := app.Show(t.Context(), reader, "base", sdd.ShowRequest{IDs: []string{revGap}, DownDepth: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := full.Entries[0].Downstream
+	if len(all) != 3 {
+		t.Fatalf("downstream = %+v, want the fact, the plan and the done", all)
+	}
+	var paged []string
+	for offset := range 3 {
+		result, err := app.Show(t.Context(), reader, "base", sdd.ShowRequest{IDs: []string{revGap}, DownDepth: 1, DownstreamPage: types.LinkPage{Offset: offset, Limit: 1}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		shown := result.Entries[0]
+		if len(shown.Downstream) != 1 || shown.DownstreamTotal != 3 || len(shown.DownstreamTruncated) != 0 {
+			t.Fatalf("page %d = %+v, total %d, truncated %+v", offset, shown.Downstream, shown.DownstreamTotal, shown.DownstreamTruncated)
+		}
+		paged = append(paged, shown.Downstream[0].TargetID)
+	}
+	for i, item := range all {
+		if paged[i] != item.TargetID {
+			t.Errorf("pages = %v, want the unpaged order %+v", paged, all)
+			break
+		}
+	}
+}
+
 func TestReadsRejectRequestsAboveTheirBounds(t *testing.T) {
 	app, _ := revisionApp(t)
 	tooMany := func(n int) []string {
@@ -339,6 +369,14 @@ func TestReadsRejectRequestsAboveTheirBounds(t *testing.T) {
 		},
 		"show depth": func() error {
 			_, err := app.Show(t.Context(), reader, "base", sdd.ShowRequest{IDs: []string{"x"}, UpDepth: sdd.MaxShowDepth + 1})
+			return err
+		},
+		"show link page limit": func() error {
+			_, err := app.Show(t.Context(), reader, "base", sdd.ShowRequest{IDs: []string{"x"}, DownstreamPage: types.LinkPage{Limit: sdd.MaxShowLinkPage + 1}})
+			return err
+		},
+		"show negative link page": func() error {
+			_, err := app.Show(t.Context(), reader, "base", sdd.ShowRequest{IDs: []string{"x"}, UpstreamPage: types.LinkPage{Offset: -1}})
 			return err
 		},
 		"list limit": func() error {

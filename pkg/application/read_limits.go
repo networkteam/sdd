@@ -4,14 +4,16 @@ import (
 	"fmt"
 
 	"github.com/networkteam/sdd/internal/model"
+	"github.com/networkteam/sdd/pkg/application/types"
 )
 
 // Upper bounds on what one read may ask for, so an external caller cannot
 // make a single request load or serialize an unbounded part of the graph.
 // A request above a bound fails with ErrorInvalidArgument.
 const (
-	MaxShowIDs   = 100
-	MaxShowDepth = 10
+	MaxShowIDs      = 100
+	MaxShowDepth    = 10
+	MaxShowLinkPage = 200
 
 	DefaultListLimit = 50
 	MaxListLimit     = 1000
@@ -38,7 +40,18 @@ func checkShowLimits(request ShowRequest) error {
 	if err := atMost("up depth", request.UpDepth, MaxShowDepth); err != nil {
 		return err
 	}
-	return atMost("down depth", request.DownDepth, MaxShowDepth)
+	if err := atMost("down depth", request.DownDepth, MaxShowDepth); err != nil {
+		return err
+	}
+	for _, page := range []types.LinkPage{request.UpstreamPage, request.DownstreamPage} {
+		if page.Offset < 0 || page.Limit < 0 {
+			return &ApplicationError{Code: ErrorInvalidArgument, Message: "sdd: link page offset and limit cannot be negative"}
+		}
+		if err := atMost("link page limit", page.Limit, MaxShowLinkPage); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func checkListLimits(request ListEntriesRequest) error {

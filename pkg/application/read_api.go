@@ -70,6 +70,11 @@ type ShowRequest struct {
 	// Budget bounds each direction's chain expansion on the serve path; the
 	// zero value is unbounded — explicit pulls arrive complete (d-tac-rzi).
 	Budget types.ShowTreeBudget
+	// UpstreamPage and DownstreamPage page through each requested entry's
+	// direct links, so an entry with many of them is read in bounded parts;
+	// the zero value reads them all. Limit is at most MaxShowLinkPage.
+	UpstreamPage   types.LinkPage
+	DownstreamPage types.LinkPage
 }
 
 // ShowResult carries the shown entries as data; surfaces render text from

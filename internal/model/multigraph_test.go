@@ -255,7 +255,7 @@ func TestBuildShowTree_DependencyEntryListsRefsFromTheOpeningGraph(t *testing.T)
 		t.Errorf("downstream:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 
-	cut := local.BuildShowTreeBounded(otherRepo+":20260401-090000-d-cpt-rem", 0, 1, ShowTreeBudget{MaxChildren: 1}, map[string]bool{}, map[string]bool{})
+	cut := local.BuildShowTreeBounded(otherRepo+":20260401-090000-d-cpt-rem", 0, 1, ShowTreeBudget{MaxChildren: 1}, LinkPage{}, LinkPage{}, map[string]bool{}, map[string]bool{})
 	if len(cut.DownstreamTruncated) != 1 || cut.DownstreamTruncated[0].ID != "20260410-100200-d-tac-pln" {
 		t.Errorf("truncated = %+v, want the local plan", cut.DownstreamTruncated)
 	}

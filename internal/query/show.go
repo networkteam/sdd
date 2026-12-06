@@ -16,6 +16,9 @@ type ShowQuery struct {
 	// Budget bounds each direction's expansion on the serve path; the zero
 	// value is unbounded — explicit pulls arrive complete (d-tac-rzi).
 	Budget model.ShowTreeBudget
+	// UpPage and DownPage select which of each primary's direct links the
+	// tree expands; the zero value expands them all.
+	UpPage, DownPage model.LinkPage
 	// OmitMissing leaves IDs that name no entry out of the result and lists
 	// them in ShowResult.Missing instead of failing with EntryNotFoundError.
 	OmitMissing bool

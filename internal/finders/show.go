@@ -37,7 +37,7 @@ func (gf *GraphFinder) Show(q query.ShowQuery) (*query.ShowResult, error) {
 	groups := make([]query.ShowGroup, 0, len(resolved))
 	var missing []string
 	for i, id := range resolved {
-		tree := gf.graph.BuildShowTreeBounded(id, q.UpDepth, q.DownDepth, q.Budget, rendered, primaries)
+		tree := gf.graph.BuildShowTreeBounded(id, q.UpDepth, q.DownDepth, q.Budget, q.UpPage, q.DownPage, rendered, primaries)
 		if tree == nil {
 			if q.OmitMissing {
 				missing = append(missing, q.IDs[i])

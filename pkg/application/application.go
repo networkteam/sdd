@@ -298,7 +298,7 @@ func showFromSnapshot(runtime *ProjectRuntime, snapshot *Snapshot, request ShowR
 	if up < 0 || down < 0 {
 		return ShowResult{}, fmt.Errorf("sdd: show depths cannot be negative")
 	}
-	showResult, err := snapshot.finder.Show(query.ShowQuery{IDs: request.IDs, UpDepth: up, DownDepth: down, Budget: request.Budget, OmitMissing: request.OmitMissing})
+	showResult, err := snapshot.finder.Show(query.ShowQuery{IDs: request.IDs, UpDepth: up, DownDepth: down, Budget: request.Budget, UpPage: request.UpstreamPage, DownPage: request.DownstreamPage, OmitMissing: request.OmitMissing})
 	var notFound *model.EntryNotFoundError
 	if errors.As(err, &notFound) {
 		return ShowResult{}, &ApplicationError{Code: ErrorEntryNotFound, Message: notFound.Error(), EntryID: notFound.ID, Cause: err}

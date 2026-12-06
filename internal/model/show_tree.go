@@ -96,6 +96,21 @@ type ShowTree struct {
 // names it, so the definition lives in the cycle-free public leaf (s-tac-ah2).
 type ShowTreeBudget = types.ShowTreeBudget
 
+// LinkPage is defined in pkg/application/types for the same reason.
+type LinkPage = types.LinkPage
+
+// page returns the links p selects.
+func page(links []childEdge, p LinkPage) []childEdge {
+	if p.Offset >= len(links) {
+		return nil
+	}
+	links = links[p.Offset:]
+	if p.Limit > 0 && p.Limit < len(links) {
+		links = links[:p.Limit]
+	}
+	return links
+}
+
 // treeWalk carries one direction's budget accounting through the recursion.
 type treeWalk struct {
 	budget ShowTreeBudget
@@ -127,12 +142,14 @@ func (w *treeWalk) childCap(n int) int {
 // colon form — except embedded entries, which dedup by bare ID so exactly
 // one copy ever surfaces.
 func (g *Graph) BuildShowTree(id string, upDepth, downDepth int, rendered, primaries map[string]bool) *ShowTree {
-	return g.BuildShowTreeBounded(id, upDepth, downDepth, ShowTreeBudget{}, rendered, primaries)
+	return g.BuildShowTreeBounded(id, upDepth, downDepth, ShowTreeBudget{}, LinkPage{}, LinkPage{}, rendered, primaries)
 }
 
 // BuildShowTreeBounded is BuildShowTree under a per-direction budget — the
 // serve path's entry point, where chains must stay within their part cap.
-func (g *Graph) BuildShowTreeBounded(id string, upDepth, downDepth int, budget ShowTreeBudget, rendered, primaries map[string]bool) *ShowTree {
+// upPage and downPage select which of the primary's direct links expand; the
+// totals count them all.
+func (g *Graph) BuildShowTreeBounded(id string, upDepth, downDepth int, budget ShowTreeBudget, upPage, downPage LinkPage, rendered, primaries map[string]bool) *ShowTree {
 	e, owner, ok := g.ResolveAcross(id)
 	if !ok {
 		return nil
@@ -148,7 +165,7 @@ func (g *Graph) BuildShowTreeBounded(id string, upDepth, downDepth int, budget S
 	if upDepth > 0 {
 		w := &treeWalk{budget: budget}
 		upVisited := map[string]bool{key: true} // mark primary visited to prevent cycles back to it
-		upstream, upstreamCut = owner.expandDirection(upChildren, w, upVisited, rendered, func(child childEdge, visited map[string]bool) []ShowTreeItem {
+		upstream, upstreamCut = owner.expandDirection(page(upChildren, upPage), w, upVisited, rendered, func(child childEdge, visited map[string]bool) []ShowTreeItem {
 			return owner.buildUpstream(child.id, 1, child.relations, child.refKind, child.refDesc, upDepth, w, visited, rendered, primaries)
 		})
 	}
@@ -158,7 +175,7 @@ func (g *Graph) BuildShowTreeBounded(id string, upDepth, downDepth int, budget S
 	if downDepth > 0 {
 		w := &treeWalk{budget: budget}
 		downVisited := map[string]bool{key: true}
-		downstream, downstreamCut = owner.expandDirection(downChildren, w, downVisited, rendered, func(child childEdge, visited map[string]bool) []ShowTreeItem {
+		downstream, downstreamCut = owner.expandDirection(page(downChildren, downPage), w, downVisited, rendered, func(child childEdge, visited map[string]bool) []ShowTreeItem {
 			return child.in(owner).buildDownstream(child.id, 1, child.relations, child.refKind, child.refDesc, downDepth, w, visited, rendered, primaries)
 		})
 	}
