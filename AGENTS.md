@@ -43,7 +43,7 @@ The `sdd` binary lives at `./bin/sdd` (gitignored — rebuild locally with `devb
   - `internal/query/` — read-intent structs.
   - `internal/handlers/` — one `Handler` per area with methods per command. Holds injected dependencies (graph dir, git committer, pre-flight runner, clock, stdin reader). Returns errors only; richer results flow through callbacks on the command struct.
   - `internal/finders/` — process queries into results. Pure reads, no side effects. Used by handlers internally and called directly by the CLI.
-  - `internal/model/` — pure domain types, no I/O.
+  - `internal/model/` — pure domain types, no I/O. Its one dependency inside the module is `pkg/application/types`: enums and the procedure spec are declared there once and serve the entry file format, the engine and the read API alike.
 
   `internal/presenters/` sits on top of the read side for view rendering — kept distinct from finders so data and rendering stay separable (view-layer concern, not CQRS itself).
 
@@ -85,7 +85,7 @@ sdd/
 │   ├── query/              # Read-intent structs (CQRS queries)
 │   ├── handlers/           # Command execution — side effects live here
 │   ├── finders/            # Query execution — pure reads, no side effects
-│   ├── model/              # Pure domain types (no I/O, no deps)
+│   ├── model/              # Pure domain types (no I/O; imports only pkg/application/types)
 │   ├── presenters/         # View rendering of query results
 │   ├── llm/                # Provider adapters (claude, gollm, embed) and the config-driven factories that compose pkg/llm and pkg/llm/embed
 │   ├── llmops/             # The LLM operations: pre-flight, summarize, writing guide, with their prompts
@@ -100,6 +100,7 @@ sdd/
 ├── pkg/                    # Exported packages — the only public Go surface (d-tac-zhc)
 │   ├── llm/                # Public LLM contract: Runner over Request/Result/Identity/Usage (d-cpt-q6n)
 │   ├── application/        # Protocol-neutral runtime + composition root (CLI and MCP are shells over it)
+│   │   └── types/          # Plain data types shared by the public surface and internal/ (stdlib-only leaf)
 │   ├── local/              # Filesystem and in-memory adapters
 │   ├── mcpapp/             # Shared MCP handler surface
 │   └── sddtest/            # Reusable adapter conformance suites

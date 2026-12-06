@@ -252,12 +252,9 @@ type Entry struct {
 	// of the actor-identity chain the role binds to. Role status derives from
 	// the actor chain's canonical history (see Graph.RoleStatus).
 	Actor string
-	// ProcedureSpec is only meaningful on kind: procedure decisions. It
-	// retains the machine part of the frontmatter — params, state, steps — as
-	// raw YAML nodes so procedure entries round-trip losslessly. The model
-	// stays permissive here by design: the type-system revision contract
-	// defers structural validation of the spec to engine load time, where the
-	// engine decodes these nodes strictly.
+	// ProcedureSpec is only meaningful on kind: procedure decisions: the
+	// machine part of the frontmatter. Nil when it is absent or did not
+	// decode (see ProcedureSpecProblem).
 	ProcedureSpec *types.ProcedureSpec
 	// Topics carries inline topic labels — valid on any non-annotation entry.
 	// Empty for kind: annotation entries (those use AnnotationTopics, which
