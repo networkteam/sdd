@@ -258,7 +258,7 @@ func registerBuiltinPredicates(r *Registry) {
 			Name: "draftValidates",
 			Doc: "The drafted fields satisfy the construction boundary's structural rules for their kind " +
 				"(model.EntryConstruction, per the type-system contract) — so a gate never restates a " +
-				"per-kind required-field list — and the body's title heading repeats no other entry's title. " +
+				"per-kind required-field list — and the body's title heading repeats no other entry's title, superseded entries aside. " +
 				"Graph-edge resolution stays with refsResolve.",
 			Reads: []string{"body", "entryKind", "layer", "refs", "topics", "index", "confidence", "intent", "participants", "supersedes", "closes", "canonical", "aliases", "roleActor", "involvement", "focusActors", "focusWhen"},
 		},

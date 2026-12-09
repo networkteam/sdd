@@ -315,20 +315,26 @@ func TestTitleWritable(t *testing.T) {
 }
 
 // repeatTitleEntries carry a frontmatter title, a title heading alone, both
-// differing, and neither.
+// differing, neither, a superseded title with its successor, and a live title
+// a new entry may supersede.
 var repeatTitleEntries = []*model.Entry{
 	{ID: "20260101-100000-s-tac-aaa", Title: "Daemon shutdown order", Content: "The daemon stops."},
 	{ID: "20260101-100001-s-tac-bbb", Content: "# Socket reuse on restart\n\nThe socket stays."},
 	{ID: "20260101-100002-s-tac-ccc", Title: "Generated lock title", Content: "# Lock file cleanup step\n\nThe lock goes."},
 	{ID: "20260101-100003-s-tac-ddd", Content: "An untitled body."},
+	{ID: "20260101-100004-d-tac-eee", Content: "# Cache eviction policy\n\nThe cache evicts."},
+	{ID: "20260101-100005-d-tac-fff", Supersedes: []string{"20260101-100004-d-tac-eee"}, Content: "# Cache eviction by age\n\nThe cache evicts by age."},
+	{ID: "20260101-100006-d-tac-ggg", Content: "# Retry budget per call\n\nA call retries."},
 }
 
 func TestRepeatedTitle(t *testing.T) {
+	graph := model.NewGraph(repeatTitleEntries)
 	cases := []struct {
-		name   string
-		title  string
-		id     string
-		wantID string
+		name       string
+		title      string
+		id         string
+		supersedes []string
+		wantID     string
 	}{
 		{name: "another entry's frontmatter title, in other case and spacing", title: " daemon SHUTDOWN order ", id: "20260101-100009-s-tac-new", wantID: "20260101-100000-s-tac-aaa"},
 		{name: "the title heading of an entry without a frontmatter title", title: "socket reuse on restart", id: "20260101-100009-s-tac-new", wantID: "20260101-100001-s-tac-bbb"},
@@ -337,15 +343,19 @@ func TestRepeatedTitle(t *testing.T) {
 		{name: "the entry's own heading", title: "Socket reuse on restart", id: "20260101-100001-s-tac-bbb"},
 		{name: "a title no entry holds", title: "Daemon stop sequence", id: "20260101-100009-s-tac-new"},
 		{name: "an empty title", title: " ", id: "20260101-100009-s-tac-new"},
+		{name: "a superseded entry's title", title: "Cache eviction policy", id: "20260101-100009-s-tac-new"},
+		{name: "a superseded title in its successor", title: "Cache eviction policy", id: "20260101-100005-d-tac-fff"},
+		{name: "the title of the entry the new entry supersedes", title: "Retry budget per call", id: "20260101-100009-d-tac-new", supersedes: []string{"20260101-100006-d-tac-ggg"}},
+		{name: "a live title the new entry does not supersede", title: "Retry budget per call", id: "20260101-100009-d-tac-new", supersedes: []string{"20260101-100000-s-tac-aaa"}, wantID: "20260101-100006-d-tac-ggg"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var gotID string
-			if got := model.RepeatedTitle(repeatTitleEntries, tc.title, tc.id); got != nil {
+			if got := graph.RepeatedTitle(tc.title, tc.id, tc.supersedes); got != nil {
 				gotID = got.ID
 			}
 			if gotID != tc.wantID {
-				t.Errorf("only another entry's given title should count as repeated, got %q", gotID)
+				t.Errorf("only another live entry's given title should count as repeated, got %q", gotID)
 			}
 		})
 	}
@@ -354,20 +364,23 @@ func TestRepeatedTitle(t *testing.T) {
 func TestRepeatedTitleFindings(t *testing.T) {
 	graph := model.NewGraph(repeatTitleEntries)
 	cases := []struct {
-		name string
-		id   string
-		body string
-		want []string
+		name       string
+		id         string
+		supersedes []string
+		body       string
+		want       []string
 	}{
 		{name: "a heading repeating a frontmatter title", body: "# Daemon Shutdown Order\n\nA new body.", want: []string{"20260101-100000-s-tac-aaa", `"Daemon shutdown order"`}},
 		{name: "a heading repeating a heading", body: "# Socket reuse on restart\n\nA new body.", want: []string{"20260101-100001-s-tac-bbb", `"Socket reuse on restart"`}},
 		{name: "the entry against itself", id: "20260101-100001-s-tac-bbb", body: "# Socket reuse on restart\n\nThe socket stays."},
 		{name: "a heading apart from every title", body: "# Daemon restart backoff\n\nA new body."},
 		{name: "a body without a heading", body: "Daemon shutdown order"},
+		{name: "a heading repeating a superseded title", body: "# Cache eviction policy\n\nA new body."},
+		{name: "a heading repeating the title it supersedes", supersedes: []string{"20260101-100006-d-tac-ggg"}, body: "# Retry budget per call\n\nA new body."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			construction := &model.EntryConstruction{ID: tc.id, Body: tc.body}
+			construction := &model.EntryConstruction{ID: tc.id, Supersedes: tc.supersedes, Body: tc.body}
 			findings := construction.RepeatedTitleFindings(graph)
 			if tc.want == nil {
 				if len(findings) != 0 {

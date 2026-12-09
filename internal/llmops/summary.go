@@ -122,7 +122,7 @@ func (d *Description) Retitle(result DescriptionResult) (*Description, error) {
 	if result.refused != nil {
 		return rerun, rerun.renderTitleOnly(result.refused)
 	}
-	repeated := model.RepeatedTitle(d.graph.Entries, result.Title, d.entry.ID)
+	repeated := d.graph.RepeatedTitle(result.Title, d.entry.ID, d.entry.Supersedes)
 	if repeated == nil {
 		return nil, nil
 	}

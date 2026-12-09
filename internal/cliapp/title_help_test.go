@@ -12,7 +12,7 @@ func TestTitleHelpStatesTheTitleRule(t *testing.T) {
 		command string
 		want    []string
 	}{
-		{command: "new", want: []string{"# <title>", "repeats another entry's title", model.TitleRule}},
+		{command: "new", want: []string{"# <title>", "repeats the title of another entry not superseded", model.TitleRule}},
 		{command: "summarize", want: []string{"--title TITLE", "title heading", model.TitleRule}},
 	}
 	for _, tc := range cases {

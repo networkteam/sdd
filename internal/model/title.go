@@ -3,6 +3,7 @@ package model
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -231,14 +232,19 @@ func ParseTitle(given string) (string, error) {
 const SimilarTitleCount = 5
 
 // RepeatedTitle returns the entry other than id whose GivenTitle title
-// repeats, compared trimmed and case-insensitively; nil for none.
-func RepeatedTitle(entries []*Entry, title, id string) *Entry {
+// repeats, compared trimmed and case-insensitively; nil for none. A superseded
+// entry's title is free again, and so is the title of each entry in
+// supersedes, which the entry being titled replaces.
+func (g *Graph) RepeatedTitle(title, id string, supersedes []string) *Entry {
 	title = strings.TrimSpace(title)
 	if title == "" {
 		return nil
 	}
-	for _, e := range entries {
-		if e.ID != id && strings.EqualFold(strings.TrimSpace(e.GivenTitle()), title) {
+	for _, e := range g.Entries {
+		if e.ID == id || len(g.SupersededBy[e.ID]) > 0 || slices.Contains(supersedes, e.ID) {
+			continue
+		}
+		if strings.EqualFold(strings.TrimSpace(e.GivenTitle()), title) {
 			return e
 		}
 	}
@@ -258,7 +264,7 @@ func (c *EntryConstruction) RepeatedTitleFindings(g *Graph) []Finding {
 	if !ok || g == nil {
 		return nil
 	}
-	other := RepeatedTitle(g.Entries, title, c.ID)
+	other := g.RepeatedTitle(title, c.ID, c.Supersedes)
 	if other == nil {
 		return nil
 	}
