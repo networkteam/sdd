@@ -2959,6 +2959,29 @@ func TestReadAttachmentLocalPath(t *testing.T) {
 	}
 }
 
+func TestShowAttachmentPathsFollowLocalClient(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		local bool
+		want  string
+	}{
+		{"local client", true, "    - 2026/06/01-100000-s-tac-aaa/notes.md\n"},
+		{"remote client", false, "    - notes.md\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newTestServer(t, nil, "", "", func(o *testServerOptions) { o.MCP.LocalClient = tc.local })
+			cs := connect(t, env.srv)
+			session := openSession(t, cs).Session
+
+			var res mcpserver.ShowResult
+			call(t, cs, "show", map[string]any{"session": session, "ids": []string{fixtureGapID}, "up": 0, "down": 0}, &res)
+			if !strings.Contains(res.Entries, "attachments:\n"+tc.want) {
+				t.Errorf("show entries:\n%s\nwant attachment line %q", res.Entries, tc.want)
+			}
+		})
+	}
+}
+
 // TestFreeReads smoke-tests the read tools: free of any move or procedure
 // state, yet carrying the session handle like every other tool, since the
 // session is what names the project and branch a read runs in (d-tac-1z6).

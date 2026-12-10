@@ -1127,8 +1127,9 @@ func (s *toolSet) show(ctx context.Context, req *mcp.CallToolRequest, args ShowA
 	if err := s.logRootRead(ctx, req, ss, "show", result.FullIDs, result.SummaryIDs); err != nil {
 		return nil, ShowResult{}, err
 	}
-	return nil, ShowResult{Entries: presenters.ShowText(result.Entries)}, nil
-
+	var rendered strings.Builder
+	presenters.RenderShow(&rendered, result.Entries, presenters.ShowOptions{AttachmentPaths: s.local})
+	return nil, ShowResult{Entries: strings.TrimRight(rendered.String(), "\n")}, nil
 }
 
 func (s *toolSet) readAttachment(ctx context.Context, req *mcp.CallToolRequest, args ReadAttachmentArgs) (*mcp.CallToolResult, ReadAttachmentResult, error) {
