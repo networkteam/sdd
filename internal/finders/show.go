@@ -3,6 +3,7 @@ package finders
 import (
 	"fmt"
 
+	"github.com/networkteam/sdd/internal/model"
 	"github.com/networkteam/sdd/internal/query"
 )
 
@@ -34,24 +35,29 @@ func (gf *GraphFinder) Show(q query.ShowQuery) (*query.ShowResult, error) {
 	}
 
 	groups := make([]query.ShowGroup, 0, len(resolved))
-	for _, id := range resolved {
-		tree := gf.graph.BuildShowTreeBounded(id, q.UpDepth, q.DownDepth, q.Budget, rendered, primaries)
+	var missing []string
+	for i, id := range resolved {
+		tree := gf.graph.BuildShowTreeBounded(id, q.UpDepth, q.DownDepth, q.Budget, q.UpPage, q.DownPage, rendered, primaries)
 		if tree == nil {
-			return nil, fmt.Errorf("entry not found: %s", id)
+			if q.OmitMissing {
+				missing = append(missing, q.IDs[i])
+				continue
+			}
+			return nil, &model.EntryNotFoundError{ID: id}
 		}
 
 		groups = append(groups, query.ShowGroup{
-			Primary:              tree.Primary,
-			PrimaryID:            tree.PrimaryID,
-			PrimaryStatus:        tree.PrimaryStatus,
-			PrimarySupersedePath: tree.PrimarySupersedePath,
-			PrimaryTopics:        tree.PrimaryTopics,
-			Upstream:             tree.Upstream,
-			Downstream:           tree.Downstream,
-			UpstreamTruncated:    tree.UpstreamTruncated,
-			DownstreamTruncated:  tree.DownstreamTruncated,
+			Primary:             tree.Primary,
+			PrimaryOwner:        tree.PrimaryOwner,
+			PrimaryID:           tree.PrimaryID,
+			Upstream:            tree.Upstream,
+			Downstream:          tree.Downstream,
+			UpstreamTruncated:   tree.UpstreamTruncated,
+			DownstreamTruncated: tree.DownstreamTruncated,
+			UpstreamTotal:       tree.UpstreamTotal,
+			DownstreamTotal:     tree.DownstreamTotal,
 		})
 	}
 
-	return &query.ShowResult{Graph: gf.graph, Groups: groups}, nil
+	return &query.ShowResult{Graph: gf.graph, Groups: groups, Missing: missing}, nil
 }

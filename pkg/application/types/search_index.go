@@ -91,6 +91,13 @@ type ScoredChunkHit struct {
 	SourceAttachmentPath string
 }
 
+// ChunkFilter restricts a NearestFiltered query to chunks of the listed
+// entries. Nil EntryIDs applies no entry filter; a non-nil empty slice matches
+// nothing.
+type ChunkFilter struct {
+	EntryIDs []string
+}
+
 type ReconcileSearchIndexCmd struct {
 	// Callbacks run synchronously after persistence succeeds.
 	OnEntryIndexed func(entryID string, chunkCount int)

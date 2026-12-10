@@ -1,6 +1,7 @@
 package model
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -377,13 +378,44 @@ func TestBuildShowTreeBounded_FanOutCap(t *testing.T) {
 		))
 	}
 	g := NewGraph(entries)
-	tree := g.BuildShowTreeBounded(hub.ID, 0, 2, ShowTreeBudget{MaxChildren: 2}, make(map[string]bool), make(map[string]bool))
+	tree := g.BuildShowTreeBounded(hub.ID, 0, 2, ShowTreeBudget{MaxChildren: 2}, LinkPage{}, LinkPage{}, make(map[string]bool), make(map[string]bool))
 
 	if len(tree.Downstream) != 2 {
 		t.Fatalf("Downstream = %d items, want 2 under the fan-out cap", len(tree.Downstream))
 	}
 	if len(tree.DownstreamTruncated) != 4 {
 		t.Fatalf("DownstreamTruncated = %d, want the 4 capped children named", len(tree.DownstreamTruncated))
+	}
+}
+
+func TestBuildShowTreeBounded_LinkPages(t *testing.T) {
+	hub := entry("20260410-100000-d-tac-hub")
+	entries := []*Entry{hub}
+	var ids []string
+	for i := range 6 {
+		e := entry(timestampedID("20260410-10010", i, "s-tac-f"), withRefs(hub.ID))
+		entries = append(entries, e)
+		ids = append(ids, e.ID)
+	}
+	g := NewGraph(entries)
+	for name, tc := range map[string]struct {
+		page LinkPage
+		want []string
+	}{
+		"first page":       {LinkPage{Limit: 2}, ids[:2]},
+		"middle page":      {LinkPage{Offset: 2, Limit: 2}, ids[2:4]},
+		"short last page":  {LinkPage{Offset: 5, Limit: 2}, ids[5:]},
+		"past the end":     {LinkPage{Offset: 6, Limit: 2}, nil},
+		"offset, no limit": {LinkPage{Offset: 4}, ids[4:]},
+	} {
+		tree := g.BuildShowTreeBounded(hub.ID, 0, 1, ShowTreeBudget{}, LinkPage{}, tc.page, map[string]bool{}, map[string]bool{})
+		var got []string
+		for _, item := range tree.Downstream {
+			got = append(got, item.NodeID())
+		}
+		if strings.Join(got, ",") != strings.Join(tc.want, ",") || len(tree.DownstreamTruncated) != 0 || tree.DownstreamTotal != 6 {
+			t.Errorf("%s: downstream %v, truncated %d, total %d; want %v, 0, 6", name, got, len(tree.DownstreamTruncated), tree.DownstreamTotal, tc.want)
+		}
 	}
 }
 
@@ -394,7 +426,7 @@ func TestBuildShowTreeBounded_NodeBudget(t *testing.T) {
 	d := entry("20260410-100300-d-tac-ddd", withRefs("20260410-100200-d-tac-ccc"))
 
 	g := NewGraph([]*Entry{a, b, c, d})
-	tree := g.BuildShowTreeBounded(d.ID, 4, 0, ShowTreeBudget{MaxNodes: 2}, make(map[string]bool), make(map[string]bool))
+	tree := g.BuildShowTreeBounded(d.ID, 4, 0, ShowTreeBudget{MaxNodes: 2}, LinkPage{}, LinkPage{}, make(map[string]bool), make(map[string]bool))
 
 	if len(tree.Upstream) != 2 {
 		t.Fatalf("Upstream = %d items, want 2 under the node budget", len(tree.Upstream))

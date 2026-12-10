@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -248,7 +249,7 @@ func TestSearchFinder_TextModeFilterByType(t *testing.T) {
 
 	res, err := f.Search(context.Background(), query.SearchQuery{
 		Terms:  []string{"apple"},
-		Filter: model.GraphFilter{Type: model.TypeDecision},
+		Filter: model.GraphFilter{Types: []model.EntryType{model.TypeDecision}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -498,3 +499,73 @@ var _ embed.Embedder = (*fakeEmbedder)(nil)
 // Used in SearchFinder_TextModeMultiTermAND; reflect imported so future
 // breadcrumb assertions compile out of the box.
 var _ = reflect.DeepEqual
+
+// More chunks of filtered-out entries rank first than the first index request
+// asks for; the search must still find the matching entry below them.
+func TestSearchFinder_VectorModeFindsFilteredEntryBelowTheFirstCut(t *testing.T) {
+	t.Parallel()
+	target := entry("20260102-100000-s-tac-tgt", withContent("unrelated notes"), withKind(model.KindGap))
+	target.Summary = "unrelated summary"
+	crowd := func(kind model.Kind) []*model.Entry {
+		var out []*model.Entry
+		for i := range 400 {
+			e := entry(fmt.Sprintf("20260101-10%02d%02d-s-tac-a%02d", i/60, i%60, i%100), withContent("apple notes"), withKind(kind))
+			e.Summary = "apple summary"
+			out = append(out, e)
+		}
+		return out
+	}
+
+	byKind := crowd(model.KindFact)
+	closedCrowd := crowd(model.KindGap)
+	var closedIDs []string
+	for _, e := range closedCrowd {
+		closedIDs = append(closedIDs, e.ID)
+	}
+	done := entry("20260103-100000-s-tac-don", withContent("closing notes"), withKind(model.KindDone), withCloses(closedIDs...))
+	done.Summary = "closing summary"
+
+	tests := map[string]struct {
+		entries []*model.Entry
+		filter  model.GraphFilter
+	}{
+		"kind filter":   {entries: append(byKind, target), filter: model.GraphFilter{Kinds: []model.Kind{model.KindGap}}},
+		"status filter": {entries: append(closedCrowd, target, done), filter: model.GraphFilter{Statuses: []model.StatusKind{model.StatusOpen}}},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			g := model.NewGraph(tc.entries)
+			f := NewSearchFinder(SearchFinderOptions{Graph: g, GraphDir: t.TempDir(), Embedder: &fakeEmbedder{}, IndexStore: loadSearchIndex(t, g)})
+			res, err := f.Search(context.Background(), query.SearchQuery{Phrase: "apple", Limit: 1, Filter: tc.filter})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(res.Entries) != 1 || res.Entries[0].Entry.ID != target.ID {
+				t.Fatalf("entries = %+v", res.Entries)
+			}
+		})
+	}
+}
+
+func TestSearchFinder_VectorModeSkipsEmbedWhenNoCandidateMatches(t *testing.T) {
+	t.Parallel()
+	gap := entry("20260101-100000-s-tac-gap", withContent("apple notes"), withKind(model.KindGap))
+	gap.Summary = "apple summary"
+	g := model.NewGraph([]*model.Entry{gap})
+	emb := &fakeEmbedder{}
+	f := NewSearchFinder(SearchFinderOptions{Graph: g, GraphDir: t.TempDir(), Embedder: emb, IndexStore: loadSearchIndex(t, g)})
+	emb.calls = 0
+
+	res, err := f.Search(context.Background(), query.SearchQuery{
+		Phrase: "apple", Limit: 10, Filter: model.GraphFilter{Kinds: []model.Kind{model.KindAspiration}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Entries) != 0 {
+		t.Fatalf("entries = %+v, want none", res.Entries)
+	}
+	if emb.calls != 0 {
+		t.Errorf("embedder calls = %d, want 0", emb.calls)
+	}
+}

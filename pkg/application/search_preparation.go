@@ -170,7 +170,9 @@ func (a *Application) searchTarget(ctx context.Context, target SearchTarget, req
 	var combined *query.SearchResult
 	request.SyncMode = SearchSyncNone
 	for _, member := range target.state.members {
-		result, err := member.runtime.searchSnapshot(ctx, member.selected.snapshot, member.selected.store, request)
+		memberRequest := request
+		memberRequest.Filter = request.Filter.ForRepo(member.repoID)
+		result, err := member.runtime.searchSnapshot(ctx, member.selected.snapshot, member.selected.store, memberRequest)
 		if err != nil {
 			return nil, nil, err
 		}
