@@ -12,7 +12,7 @@ import (
 // one skill, `sdd`, opening the engine flow, with the locale vocabulary as its
 // only reference until that moves into the graph (d-cpt-xob).
 func TestLoadShipsOnlyTheEngineSkill(t *testing.T) {
-	for _, target := range []model.AgentTarget{model.AgentClaude, model.AgentCodex} {
+	for _, target := range model.KnownAgentTargets {
 		b, err := bundledskills.Load(target)
 		if err != nil {
 			t.Fatalf("%s: %v", target, err)
@@ -55,13 +55,13 @@ func TestReadReference_Missing(t *testing.T) {
 	}
 }
 
-// TestLoadRendersProfiles checks that both render profiles resolve every
-// template action, that the skill opens the engine flow, and that each
-// profile's frontmatter matches its host: Claude carries no Agent-Skills
-// compatibility field, Codex does.
+// TestLoadRendersProfiles checks that every render profile resolves all
+// template actions, opens the engine flow, matches its host frontmatter, and
+// produces identical output for targets sharing the agent-skills profile.
 func TestLoadRendersProfiles(t *testing.T) {
 	badMarkers := []string{"{{ inject", "{{inject", "{{ if", "{{if", "{{ template", "{{template", "{{ end", "{{ else"}
-	for _, target := range []model.AgentTarget{model.AgentClaude, model.AgentCodex} {
+	renderedSkills := map[model.AgentTarget][]byte{}
+	for _, target := range model.KnownAgentTargets {
 		b, err := bundledskills.Load(target)
 		if err != nil {
 			t.Fatalf("%s: %v", target, err)
@@ -77,6 +77,7 @@ func TestLoadRendersProfiles(t *testing.T) {
 				skill = e.Content
 			}
 		}
+		renderedSkills[target] = skill
 		if !bytes.HasPrefix(skill, []byte("---\nname: sdd\n")) {
 			t.Errorf("%s: SKILL.md must be named sdd:\n%.80s", target, skill)
 		}
@@ -88,12 +89,19 @@ func TestLoadRendersProfiles(t *testing.T) {
 				t.Errorf("%s: SKILL.md still names %q", target, stale)
 			}
 		}
-		hasCompat := bytes.Contains(skill, []byte("compatibility: Designed for OpenAI Codex"))
-		if target == model.AgentCodex && !hasCompat {
-			t.Errorf("codex: SKILL.md missing the compatibility field")
+		desc, err := model.DescribeAgent(target)
+		if err != nil {
+			t.Fatalf("DescribeAgent(%s): %v", target, err)
 		}
-		if target == model.AgentClaude && hasCompat {
-			t.Errorf("claude: SKILL.md must not carry a compatibility field")
+		hasCompat := bytes.Contains(skill, []byte("compatibility: Designed for Agent Skills compatible coding agents"))
+		if desc.RenderProfile == model.SkillProfileAgentSkills && !hasCompat {
+			t.Errorf("%s: SKILL.md missing the compatibility field", target)
 		}
+		if desc.RenderProfile == model.SkillProfileClaude && hasCompat {
+			t.Errorf("%s: SKILL.md must not carry a compatibility field", target)
+		}
+	}
+	if !bytes.Equal(renderedSkills[model.AgentCodex], renderedSkills[model.AgentAntigravity]) {
+		t.Error("codex and antigravity share .agents/skills/ and must render identical SKILL.md bytes")
 	}
 }

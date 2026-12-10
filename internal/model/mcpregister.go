@@ -21,35 +21,45 @@ type MCPRegTarget struct {
 	Merge func(existing []byte) (merged []byte, changed bool, err error)
 }
 
-// MCPRegistrationTargets returns the project-scope config files that register
-// the SDD workflow MCP server (and pre-allow its tools) for one agent, so
-// engine mode works out of the box without manual setup (d-tac-wfl). Claude
-// Code gets a project .mcp.json entry (with alwaysLoad so its tools skip the
-// deferred-schema ceremony) plus an mcp__sdd__* allow rule in
-// .claude/settings.json; Codex gets a .codex/config.toml entry that forwards
-// SSH_AUTH_SOCK so `sdd serve` can reach the ssh-agent to sign commits
-// (d-tac-ay1). User-scope registration is deliberately not handled here yet.
-func MCPRegistrationTargets(target AgentTarget, repoRoot string) ([]MCPRegTarget, error) {
-	if repoRoot == "" {
-		return nil, fmt.Errorf("repo root is required for MCP registration")
+// MCPRegistrationTargets resolves the project-scope MCP registration and tool
+// pre-allowance files declared for target in agentDescriptors (d-tac-wfl,
+// 20261210-161436-d-tac-a3m). Repo-scoped artifacts require repoRoot; home-
+// scoped artifacts (such as Antigravity's CLI permission settings) require
+// userHome.
+func MCPRegistrationTargets(target AgentTarget, repoRoot, userHome string) ([]MCPRegTarget, error) {
+	desc, err := DescribeAgent(target)
+	if err != nil {
+		return nil, err
 	}
-	switch target {
-	case AgentClaude:
-		return []MCPRegTarget{
-			{Path: filepath.Join(repoRoot, ".mcp.json"), Merge: MergeClaudeMCPJSON},
-			{Path: filepath.Join(repoRoot, ".claude", "settings.json"), Merge: MergeClaudeSettingsAllow},
-		}, nil
-	case AgentCodex:
-		return []MCPRegTarget{
-			{Path: filepath.Join(repoRoot, ".codex", "config.toml"), Merge: MergeCodexConfigTOML},
-		}, nil
-	default:
-		return nil, fmt.Errorf("unsupported agent target: %q", target)
+	out := make([]MCPRegTarget, 0, len(desc.MCPArtifacts))
+	for _, a := range desc.MCPArtifacts {
+		var base string
+		switch a.Base {
+		case MCPRegRepo:
+			if repoRoot == "" {
+				return nil, fmt.Errorf("repo root is required for MCP registration")
+			}
+			base = repoRoot
+		case MCPRegHome:
+			if userHome == "" {
+				return nil, fmt.Errorf("user home is required for %s MCP registration", target)
+			}
+			base = userHome
+		default:
+			return nil, fmt.Errorf("unknown MCP registration base %q", a.Base)
+		}
+		out = append(out, MCPRegTarget{
+			Path:  filepath.Join(append([]string{base}, a.Sub...)...),
+			Merge: a.Merge,
+		})
 	}
+	return out, nil
 }
 
-// mcpAllowGlob is the tool-permission glob that pre-allows every SDD MCP tool.
-const mcpAllowGlob = "mcp__sdd__*"
+const (
+	claudeMCPAllowRule      = "mcp__sdd__*"
+	antigravityMCPAllowRule = "mcp(sdd_sdd/*)"
+)
 
 // MergeClaudeMCPJSON ensures the project .mcp.json declares the stdio `sdd
 // serve` server with alwaysLoad set. An existing sdd server entry is left
@@ -85,37 +95,94 @@ func MergeClaudeMCPJSON(existing []byte) ([]byte, bool, error) {
 }
 
 // MergeClaudeSettingsAllow ensures .claude/settings.json pre-allows the SDD
-// MCP tools via an mcp__sdd__* entry in permissions.allow. Existing allow
-// entries keep their order (the glob appends); other settings round-trip.
+// MCP tools via an mcp__sdd__* entry in permissions.allow.
 func MergeClaudeSettingsAllow(existing []byte) ([]byte, bool, error) {
+	return mergePermissionsAllow(existing, "settings.json", claudeMCPAllowRule)
+}
+
+// MergeAntigravitySettingsAllow ensures ~/.gemini/antigravity-cli/settings.json
+// pre-allows all tools from the plugin-namespaced sdd_sdd MCP server via
+// permissions.allow, preserving existing keys such as trustedWorkspaces.
+func MergeAntigravitySettingsAllow(existing []byte) ([]byte, bool, error) {
+	return mergePermissionsAllow(existing, "settings.json", antigravityMCPAllowRule)
+}
+
+func mergePermissionsAllow(existing []byte, filename, allowRule string) ([]byte, bool, error) {
 	root := map[string]any{}
 	if len(bytes.TrimSpace(existing)) > 0 {
 		if err := json.Unmarshal(existing, &root); err != nil {
-			return nil, false, fmt.Errorf("parsing settings.json: %w", err)
+			return nil, false, fmt.Errorf("parsing %s: %w", filename, err)
 		}
 	}
 	perms := map[string]any{}
 	if raw, ok := root["permissions"]; ok {
 		perms, ok = raw.(map[string]any)
 		if !ok {
-			return nil, false, fmt.Errorf("settings.json: permissions is not an object")
+			return nil, false, fmt.Errorf("%s: permissions is not an object", filename)
 		}
 	}
 	var allow []any
 	if raw, ok := perms["allow"]; ok {
 		allow, ok = raw.([]any)
 		if !ok {
-			return nil, false, fmt.Errorf("settings.json: permissions.allow is not an array")
+			return nil, false, fmt.Errorf("%s: permissions.allow is not an array", filename)
 		}
 	}
 	for _, v := range allow {
-		if s, _ := v.(string); s == mcpAllowGlob {
+		if s, _ := v.(string); s == allowRule {
 			return existing, false, nil
 		}
 	}
-	allow = append(allow, mcpAllowGlob)
+	allow = append(allow, allowRule)
 	perms["allow"] = allow
 	root["permissions"] = perms
+	return marshalJSONFile(root)
+}
+
+// MergeAntigravityPluginJSON ensures .agents/plugins/sdd/plugin.json declares
+// the sdd workspace plugin with a version so strict validation passes. An
+// existing manifest that already sets name is left untouched.
+func MergeAntigravityPluginJSON(existing []byte) ([]byte, bool, error) {
+	root := map[string]any{}
+	if len(bytes.TrimSpace(existing)) > 0 {
+		if err := json.Unmarshal(existing, &root); err != nil {
+			return nil, false, fmt.Errorf("parsing plugin.json: %w", err)
+		}
+		if _, ok := root["name"]; ok {
+			return existing, false, nil
+		}
+	}
+	root["name"] = "sdd"
+	if _, ok := root["version"]; !ok {
+		root["version"] = "1.0.0"
+	}
+	return marshalJSONFile(root)
+}
+
+// MergeAntigravityMCPJSON ensures .agents/plugins/sdd/mcp_config.json declares
+// the stdio `sdd serve` server. An existing sdd entry is left untouched.
+func MergeAntigravityMCPJSON(existing []byte) ([]byte, bool, error) {
+	root := map[string]any{}
+	if len(bytes.TrimSpace(existing)) > 0 {
+		if err := json.Unmarshal(existing, &root); err != nil {
+			return nil, false, fmt.Errorf("parsing mcp_config.json: %w", err)
+		}
+	}
+	servers := map[string]any{}
+	if raw, ok := root["mcpServers"]; ok {
+		servers, ok = raw.(map[string]any)
+		if !ok {
+			return nil, false, fmt.Errorf("mcp_config.json: mcpServers is not an object")
+		}
+	}
+	if _, ok := servers["sdd"]; ok {
+		return existing, false, nil
+	}
+	servers["sdd"] = map[string]any{
+		"command": "sdd",
+		"args":    []any{"serve"},
+	}
+	root["mcpServers"] = servers
 	return marshalJSONFile(root)
 }
 

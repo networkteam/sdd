@@ -248,8 +248,10 @@ func TestSkillInstallDir_PerAgentSubpath(t *testing.T) {
 	}{
 		{AgentClaude, ScopeProject, filepath.Join("/repo", ".claude", "skills")},
 		{AgentCodex, ScopeProject, filepath.Join("/repo", ".agents", "skills")},
+		{AgentAntigravity, ScopeProject, filepath.Join("/repo", ".agents", "skills")},
 		{AgentClaude, ScopeUser, filepath.Join("/home", ".claude", "skills")},
 		{AgentCodex, ScopeUser, filepath.Join("/home", ".agents", "skills")},
+		{AgentAntigravity, ScopeUser, filepath.Join("/home", ".gemini", "config", "skills")},
 	}
 	for _, tc := range cases {
 		got, err := SkillInstallDir(tc.target, tc.scope, "/repo", "/home")
@@ -263,7 +265,7 @@ func TestSkillInstallDir_PerAgentSubpath(t *testing.T) {
 }
 
 func TestParseAgentTarget(t *testing.T) {
-	for _, s := range []string{"claude", "codex"} {
+	for _, s := range []string{"claude", "codex", "antigravity"} {
 		got, err := ParseAgentTarget(s)
 		if err != nil {
 			t.Errorf("ParseAgentTarget(%q) unexpected error: %v", s, err)
