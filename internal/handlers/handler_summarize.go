@@ -123,8 +123,7 @@ func (h *Handler) Summarize(ctx context.Context, cmd *command.SummarizeCmd) erro
 			}
 			summary := strings.TrimSpace(output.Text)
 
-			// Apply summary under write lock, then format and write file
-			// under read lock so FormatFrontmatter sees a consistent entry.
+			// Other workers render this entry's summary into their prompts.
 			graphMu.Lock()
 			entry.Summary = summary
 			graphMu.Unlock()
@@ -135,12 +134,8 @@ func (h *Handler) Summarize(ctx context.Context, cmd *command.SummarizeCmd) erro
 			}
 			filePath := filepath.Join(h.graphDir, relPath)
 
-			graphMu.RLock()
-			fileContent := model.FormatFrontmatter(entry) + "\n" + entry.Content + "\n"
-			graphMu.RUnlock()
-
-			if err := os.WriteFile(filePath, []byte(fileContent), 0644); err != nil {
-				return fmt.Errorf("writing %s: %w", filePath, err)
+			if err := writeSummary(filePath, summary); err != nil {
+				return err
 			}
 
 			pathsMu.Lock()
@@ -201,9 +196,8 @@ func (h *Handler) summarizeExplicit(graph *model.Graph, idArg, text string, onSu
 	}
 	filePath := filepath.Join(h.graphDir, relPath)
 
-	fileContent := model.FormatFrontmatter(entry) + "\n" + entry.Content + "\n"
-	if err := os.WriteFile(filePath, []byte(fileContent), 0644); err != nil {
-		return fmt.Errorf("writing %s: %w", filePath, err)
+	if err := writeSummary(filePath, summary); err != nil {
+		return err
 	}
 
 	if h.committer != nil {
@@ -215,6 +209,23 @@ func (h *Handler) summarizeExplicit(graph *model.Graph, idArg, text string, onSu
 
 	if onSummarized != nil {
 		onSummarized(entry.ID, summary)
+	}
+	return nil
+}
+
+// writeSummary patches the summary into the entry file, leaving the rest of
+// its frontmatter as it is on disk.
+func writeSummary(filePath, summary string) error {
+	content, err := os.ReadFile(filePath)
+	if err != nil {
+		return fmt.Errorf("reading %s: %w", filePath, err)
+	}
+	patched, err := model.SetEntryField(content, "summary", summary)
+	if err != nil {
+		return fmt.Errorf("patching summary into %s: %w", filePath, err)
+	}
+	if err := os.WriteFile(filePath, patched, 0644); err != nil {
+		return fmt.Errorf("writing %s: %w", filePath, err)
 	}
 	return nil
 }

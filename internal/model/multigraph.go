@@ -46,6 +46,14 @@ func NewMultiGraph(local *Graph, deps []RepoID, loader func(repoID RepoID) (*Gra
 	return m
 }
 
+// local returns the graph the assembly was opened on, nil without one.
+func (m *MultiGraph) local() *Graph {
+	if m == nil {
+		return nil
+	}
+	return m.Local
+}
+
 // dependencyGraphs returns the loaded member graphs for the declared
 // dependencies that are connected and cached, skipping any that are absent or
 // fail to load — resolution treats an unreachable dependency as contributing

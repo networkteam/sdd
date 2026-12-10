@@ -381,7 +381,7 @@ func TestOpenFilter_CascadeClosedRoleIsHidden(t *testing.T) {
 		withContent("retire actor"))
 	g := NewGraph([]*Entry{a, r, retire})
 
-	open := g.Filter(GraphFilter{Type: TypeDecision, Kind: KindRole, OpenOnly: true})
+	open := g.Filter(GraphFilter{Types: []EntryType{TypeDecision}, Kinds: []Kind{KindRole}, OpenOnly: true})
 	if len(open) != 0 {
 		t.Errorf("cascade-closed role should be hidden from OpenOnly filter, got %d entries", len(open))
 	}
