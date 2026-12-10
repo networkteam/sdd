@@ -28,7 +28,7 @@ The `sdd` binary lives at `./bin/sdd` (gitignored — rebuild locally with `devb
 - `go test -tags=eval -run 'Eval_Specimens' -parallel 4 ./internal/llmops/...` — the specimens in `internal/llmops/testdata/eval/specimens`: drafts with problem characters whose expected finding must fire with a quote that locates its passage (live, paid; provider via `SDD_EVAL_PROVIDER`/`SDD_EVAL_MODEL`/`SDD_EVAL_CONFIG`, summarize's judge via `SDD_EVAL_JUDGE_*`). Every eval call appends raw to `$SDD_EVAL_RESPONSES_DIR/responses.jsonl` for later scoring. The `evals` workflow runs the pre-flight, writing-guide and summarize evals against Opper on manual dispatch or the `eval` label on a pull request from this repository.
 - `go fmt ./...` — format code
 - `devbox run lint` — lint (must be clean; CI enforces). Convention findings print as warnings without failing the run — see `scripts/lint.sh` for the mechanism. Use the wrapper, not bare `golangci-lint run`, which fails on warnings too.
-- `devbox run validate-skills` — validate the rendered Codex skills under `.agents/skills/` against the Agent Skills standard (`uvx skills-ref@0.1.1 agentskills validate`, managed via the devbox `uv` package). Requires a Codex render present (i.e. `codex` in `supported_agents`).
+- `devbox run validate-skills` — validate the rendered Agent Skills under `.agents/skills/` against the Agent Skills standard (`uvx skills-ref@0.1.1 agentskills validate`, managed via the devbox `uv` package). Requires `codex` or `antigravity` in `supported_agents`.
 - `sdd view` — smoke-test the binary against the graph at `.sdd/graph/`
 - `goreleaser check` — validate `.goreleaser.yaml`
 - `devbox run gen-installer` — regenerate the curl installer (`install.sh`) from `.config/binstaller.yml`. Run this whenever `.goreleaser.yaml` changes its platform or asset surface, then commit the updated `install.sh`. Install binstaller separately (`go install github.com/binary-install/binstaller/cmd/binst@latest`) — it isn't in devbox's nixpkgs.
@@ -105,7 +105,9 @@ sdd/
 │   ├── mcpapp/             # Shared MCP handler surface
 │   └── sddtest/            # Reusable adapter conformance suites
 ├── .claude/skills/         # Installed Claude render for this repo (rebuilt from internal/bundledskills/templates)
-├── .agents/skills/         # Installed Codex render for this repo (Agent Skills standard; same template source)
+├── .agents/
+│   ├── skills/             # Installed Agent Skills render for Codex and Antigravity (same template source)
+│   └── plugins/sdd/        # Antigravity workspace plugin registering the sdd MCP server
 ├── .sdd/
 │   ├── config.yaml         # SDD config (graph_dir, supported_agents, etc.)
 │   └── graph/              # Entry files (markdown + frontmatter)
@@ -129,11 +131,11 @@ sdd/
 
 ## Skill source of truth
 
-Skills are **source-of-truth as agent-neutral templates in `internal/bundledskills/templates/`** (`*.md.tmpl`, Go `text/template` with default `{{ }}` delimiters) and compiled into the binary via `//go:embed`. `Load(target)` renders them per agent — each agent ("claude", "codex") is a render profile, not a source directory. The copies under `.claude/skills/` (Claude Code) and `.agents/skills/` (Codex) are the _installed_ per-agent renders for this repo — what each agent loads during a session.
+Skills are **source-of-truth as agent-neutral templates in `internal/bundledskills/templates/`** (`*.md.tmpl`, Go `text/template` with default `{{ }}` delimiters) and compiled into the binary via `//go:embed`. `Load(target)` renders them per agent target (`claude`, `codex`, `antigravity`), with `codex` and `antigravity` sharing the `agent-skills` render profile so `.agents/skills/` stays identical across both. The copies under `.claude/skills/` (Claude Code) and `.agents/skills/` (Codex, Antigravity) are the _installed_ renders for this repo — what each agent loads during a session.
 
 - **Never edit the installed renders (`.claude/skills/`, `.agents/skills/`) directly.** Changes made there will be overwritten (or flagged as "modified") the next time `sdd init` runs.
-- Edit the templates in `internal/bundledskills/templates/<skill>/` → rebuild (`devbox run build`) → reinstall (`sdd init --scope project`). The installed copies pick up the new render and refresh with fresh `sdd-version` + `sdd-content-hash` stamps. Per-agent deviations are `{{ if eq .Agent "claude" }}…{{ else }}…{{ end }}` conditionals and the `inject` helper — never duplicated files. Literal `{{ }}` in skill prose (e.g. the attachments placeholder) must be escaped as `{{"{{...}}"}}`.
-- Codex skills must conform to the Agent Skills standard (stamps under `metadata:`, `compatibility:` set, no Claude-only frontmatter keys). After changing a SKILL.md template, run `devbox run validate-skills` to confirm the Codex render still validates.
+- Edit the templates in `internal/bundledskills/templates/<skill>/` → rebuild (`devbox run build`) → reinstall (`sdd init --scope project`). The installed copies pick up the new render and refresh with fresh `sdd-version` + `sdd-content-hash` stamps. Per-agent deviations are `{{ if eq .Profile "agent-skills" }}…{{ end }}` or `{{ if eq .Agent "claude" }}…{{ end }}` conditionals and the `inject` helper — never duplicated files. Literal `{{ }}` in skill prose (e.g. the attachments placeholder) must be escaped as `{{"{{...}}"}}`.
+- Agent Skills targets (`codex`, `antigravity`) must conform to the Agent Skills standard (stamps under `metadata:`, `compatibility:` set, no Claude-only frontmatter keys). After changing a SKILL.md template, run `devbox run validate-skills` to confirm `.agents/skills/` still validates.
 - Skill changes include both template source and installed renders. Commit template-source changes before running `sdd init`, which auto-commits the installed renders.
 
 ## Git rules

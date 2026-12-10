@@ -3,12 +3,12 @@ title: Getting started
 description: Install sdd, set up a project, found its graph through a first dialogue, and record your first observation.
 ---
 
-By the end of this page your project has an SDD graph, founded in a first dialogue, and holds your first recorded observation. You work in Claude Code or Codex. Your agent does the graph work through the `sdd` server; you take part by talking with it.
+By the end of this page your project has an SDD graph, founded in a first dialogue, and holds your first recorded observation. You work in Claude Code, Codex or Antigravity. Your agent does the graph work through the `sdd` server; you take part by talking with it.
 
 ## Before you start
 
 - **A git repository with a branch checked out.** For a new project, `git init` is enough. sdd commits everything it records, so git needs your `user.name` and `user.email`.
-- **Claude Code or Codex.**
+- **Claude Code, Codex or Antigravity.**
 - **An API key for a model provider**, such as Anthropic, OpenAI or the Opper gateway, or a local [Ollama](https://ollama.com). Step 2 shows where it goes.
 
 ## 1. Install sdd
@@ -98,7 +98,7 @@ On a new project it asks for:
 2. the graph language, `en` by default
 3. where to install the skill: choose **project**
 4. your participant name, by default your git user name
-5. which agents to set up: Claude Code, Codex, or both
+5. which agents to set up: Claude Code, Codex, Antigravity, or any combination
 
 It then writes these files and commits them as `sdd: init .sdd/ metadata directory`:
 
@@ -109,10 +109,11 @@ It then writes these files and commits them as `sdd: init .sdd/ metadata directo
 | `.claude/skills/sdd/` or `.agents/skills/sdd/` | The `sdd` skill for your agent |
 | `.mcp.json` and `.claude/settings.json` | Claude Code: starts the `sdd` server and allows its tools |
 | `.codex/config.toml` | Codex: starts the `sdd` server |
+| `.agents/plugins/sdd/` and `~/.gemini/antigravity-cli/settings.json` | Antigravity: starts the `sdd` server as a workspace plugin and allows its tools in Antigravity CLI |
 
 In a repository that already uses SDD, `sdd init` only asks for your name and installs the skill as the project has it configured.
 
-If you chose **user** instead of project for the skill, sdd does not register the server. Register it yourself, for Claude Code with `claude mcp add sdd -- sdd serve`.
+If you chose **user** instead of project for the skill, sdd does not register the server. Register it yourself, for Claude Code with `claude mcp add sdd -- sdd serve`, or for Antigravity with `agy mcp add sdd sdd serve`.
 
 :::note[What just happened]
 The graph is empty so far. The skill is only a pointer: it tells your agent to open a session with the `sdd` server. The working process itself, how a capture or a check-in runs step by step, ships inside the sdd binary and is served to the agent as the session goes on.
@@ -122,7 +123,7 @@ The graph is empty so far. The skill is only a pointer: it tells your agent to o
 
 Start your agent in the project directory. If Claude Code asks whether to enable the project's `sdd` server, approve it. Then type:
 
-- `/sdd` in Claude Code
+- `/sdd` in Claude Code or Antigravity
 - `$sdd` in Codex
 
 The agent opens a session. The server gives it an orientation: the working principles, the project's direction, what is in focus, who takes part, and what changed recently. On a new project most of that is empty. From here on, you talk; you don't need to know any commands.

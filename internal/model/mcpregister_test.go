@@ -2,6 +2,7 @@ package model_test
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -167,5 +168,130 @@ func TestMergeCodexConfigTOML_ExistingHeaderLeftUntouched(t *testing.T) {
 	}
 	if string(out) != string(existing) {
 		t.Errorf("output should be byte-identical to input, got:\n%s", out)
+	}
+}
+
+func TestMergeAntigravityPluginJSON(t *testing.T) {
+	out, changed, err := model.MergeAntigravityPluginJSON(nil)
+	if err != nil || !changed {
+		t.Fatalf("fresh plugin.json should change: changed=%v err=%v", changed, err)
+	}
+	var root map[string]any
+	if err := json.Unmarshal(out, &root); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	if root["name"] != "sdd" || root["version"] != "1.0.0" {
+		t.Errorf("unexpected plugin manifest: %v", root)
+	}
+
+	existing := []byte(`{"name":"sdd","description":"custom"}`)
+	out2, changed, err := model.MergeAntigravityPluginJSON(existing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changed || string(out2) != string(existing) {
+		t.Errorf("existing plugin.json must stay verbatim, changed=%v out=%s", changed, out2)
+	}
+
+	if _, _, err := model.MergeAntigravityPluginJSON([]byte("{bad")); err == nil {
+		t.Error("expected error on malformed plugin.json")
+	}
+	if _, _, err := model.MergeAntigravityPluginJSON([]byte("null")); err == nil {
+		t.Error("expected error on null plugin.json root")
+	}
+}
+
+func TestMergeAntigravityMCPJSON(t *testing.T) {
+	out, changed, err := model.MergeAntigravityMCPJSON(nil)
+	if err != nil || !changed {
+		t.Fatalf("fresh mcp_config.json should change: changed=%v err=%v", changed, err)
+	}
+	var root struct {
+		MCPServers map[string]struct {
+			Command string   `json:"command"`
+			Args    []string `json:"args"`
+		} `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(out, &root); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	sdd, ok := root.MCPServers["sdd"]
+	if !ok || sdd.Command != "sdd" || len(sdd.Args) != 1 || sdd.Args[0] != "serve" {
+		t.Errorf("unexpected mcpServers.sdd: %+v", sdd)
+	}
+
+	// Preserves existing other servers.
+	withOther := []byte(`{"mcpServers":{"other":{"command":"x"}}}`)
+	out, changed, err = model.MergeAntigravityMCPJSON(withOther)
+	if err != nil || !changed {
+		t.Fatalf("merge into existing: changed=%v err=%v", changed, err)
+	}
+	if !strings.Contains(string(out), `"other"`) || !strings.Contains(string(out), `"sdd"`) {
+		t.Errorf("expected both other and sdd servers:\n%s", out)
+	}
+
+	// Leaves existing sdd server verbatim.
+	custom := []byte(`{"mcpServers":{"sdd":{"command":"custom"}}}`)
+	out, changed, err = model.MergeAntigravityMCPJSON(custom)
+	if err != nil || changed || string(out) != string(custom) {
+		t.Errorf("existing sdd server must stay untouched: changed=%v err=%v out=%s", changed, err, out)
+	}
+	if _, _, err := model.MergeAntigravityMCPJSON([]byte("null")); err == nil {
+		t.Error("expected error on null mcp_config.json root")
+	}
+}
+
+func TestMergeAntigravitySettingsAllow(t *testing.T) {
+	existing := []byte(`{"permissions":{"allow":["mcp(sdd_sdd/info)"]},"trustedWorkspaces":["/repo"]}`)
+	out, changed, err := model.MergeAntigravitySettingsAllow(existing)
+	if err != nil || !changed {
+		t.Fatalf("append should change: changed=%v err=%v", changed, err)
+	}
+	var root struct {
+		Permissions struct {
+			Allow []string `json:"allow"`
+		} `json:"permissions"`
+		TrustedWorkspaces []string `json:"trustedWorkspaces"`
+	}
+	if err := json.Unmarshal(out, &root); err != nil {
+		t.Fatal(err)
+	}
+	if len(root.TrustedWorkspaces) != 1 || root.TrustedWorkspaces[0] != "/repo" {
+		t.Errorf("trustedWorkspaces lost: %v", root.TrustedWorkspaces)
+	}
+	if len(root.Permissions.Allow) != 2 || root.Permissions.Allow[0] != "mcp(sdd_sdd/info)" || root.Permissions.Allow[1] != "mcp(sdd_sdd/*)" {
+		t.Errorf("unexpected allow list: %v", root.Permissions.Allow)
+	}
+
+	// Idempotent on repeat.
+	if _, changed, err := model.MergeAntigravitySettingsAllow(out); err != nil || changed {
+		t.Errorf("repeat should be no-op: changed=%v err=%v", changed, err)
+	}
+	if _, _, err := model.MergeAntigravitySettingsAllow([]byte("null")); err == nil {
+		t.Error("expected error on null settings.json root")
+	}
+}
+
+func TestMCPRegistrationTargets_Antigravity(t *testing.T) {
+	targets, err := model.MCPRegistrationTargets(model.AgentAntigravity, "/repo", "/home")
+	if err != nil {
+		t.Fatalf("MCPRegistrationTargets: %v", err)
+	}
+	wantPaths := []string{
+		filepath.Join("/repo", ".agents", "plugins", "sdd", "plugin.json"),
+		filepath.Join("/repo", ".agents", "plugins", "sdd", "mcp_config.json"),
+		filepath.Join("/home", ".gemini", "antigravity-cli", "settings.json"),
+	}
+	if len(targets) != len(wantPaths) {
+		t.Fatalf("len(targets) = %d, want %d", len(targets), len(wantPaths))
+	}
+	for i, want := range wantPaths {
+		if targets[i].Path != want {
+			t.Errorf("targets[%d].Path = %q, want %q", i, targets[i].Path, want)
+		}
+	}
+
+	if _, err := model.MCPRegistrationTargets(model.AgentAntigravity, "/repo", ""); err == nil {
+		t.Error("expected error when userHome is empty for antigravity")
 	}
 }

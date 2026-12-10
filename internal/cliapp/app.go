@@ -1309,6 +1309,7 @@ func promptAgents(cmd *cli.Command) ([]model.AgentTarget, error) {
 		Options: []tui.MultiSelectOption[model.AgentTarget]{
 			{Label: "claude", Hint: ".claude/skills/ — Claude Code", Value: model.AgentClaude, Selected: true},
 			{Label: "codex", Hint: ".agents/skills/ — Codex (Agent Skills standard)", Value: model.AgentCodex},
+			{Label: "antigravity", Hint: ".agents/skills/ + .agents/plugins/sdd/ — Antigravity", Value: model.AgentAntigravity},
 		},
 	})
 }
@@ -1394,7 +1395,7 @@ func initCmd() *cli.Command {
 			},
 			&cli.StringSliceFlag{
 				Name:  "agents",
-				Usage: "Agent targets to render skills for: claude, codex (prompted interactively on fresh init; defaults to claude)",
+				Usage: "Agent targets to render skills for: claude, codex, antigravity (prompted interactively on fresh init; defaults to claude)",
 			},
 			&cli.BoolFlag{
 				Name:  "force",

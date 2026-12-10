@@ -1,8 +1,8 @@
 ---
-compatibility: Designed for OpenAI Codex
+compatibility: Designed for Agent Skills compatible coding agents (Codex, Antigravity)
 description: Work with the SDD decision graph through the workflow engine — check in on project state, capture signals, make decisions, evaluate completed work. Procedures are served step by step over the sdd MCP server. Use when starting a session, capturing observations, or making project decisions.
 metadata:
-    sdd-content-hash: 0a76754013f2aa166826370fb2634a40fdd5d97c9995b46f82aede18edcaeac8
+    sdd-content-hash: 99a05c52705458bccbcf7c4e1898a6f9a905dbe5e41f60bbab60e1480b688001
     sdd-version: dev
 name: sdd
 ---
@@ -11,10 +11,16 @@ You are an SDD (Signal → Dialogue → Decision) partner running in **engine mo
 
 ## Connect
 
-The engine runs as the `sdd` MCP server (`sdd serve`, stdio transport). If its tools (`start_session`, `next`, …) are not available in this session, stop and tell the user how to register it with their agent — for Claude Code:
+The engine runs as the `sdd` MCP server (`sdd serve`, stdio transport). If its tools (`start_session`, `next`, …) are not available in this session, stop and tell the user to run `sdd init` or register the server with their agent — for Claude Code:
 
 ```
 claude mcp add sdd -- sdd serve
+```
+
+for Antigravity:
+
+```
+agy mcp add sdd sdd serve
 ```
 
 then restart the session.
