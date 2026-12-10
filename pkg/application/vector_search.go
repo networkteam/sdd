@@ -63,7 +63,7 @@ func (r *ProjectRuntime) vectorSearch(ctx context.Context, snapshot *Snapshot, a
 		targetLimit := min(limit, candidateCount)
 		filteredStore, hasFiltered := r.options.SearchIndex.(SearchIndexFilteredStore)
 		var entryIDs []string
-		useFiltered := hasFiltered && !request.Filter.IsZero() && candidateCount <= maxIndexFilterEntryIDs
+		useFiltered := hasFiltered && !request.Filter.IsZero()
 		if useFiltered {
 			entryIDs = make([]string, 0, candidateCount)
 			for id := range candidates {
@@ -330,11 +330,6 @@ func publicSnippet(body string) string {
 // minStatusMultiplier is the smallest factor publicStatusMultiplier applies;
 // the largest is 1.
 const minStatusMultiplier = 0.25
-
-// maxIndexFilterEntryIDs caps the candidate list pushed into NearestFiltered so
-// a broad filter over a large graph falls back to unfiltered Nearest rather
-// than passing thousands of IDs per query.
-const maxIndexFilterEntryIDs = 2000
 
 func lowestHitScore(hits []ScoredChunkHit) float32 {
 	if len(hits) == 0 {
