@@ -3,6 +3,7 @@ package application_test
 import (
 	"context"
 	"maps"
+	"slices"
 	"testing"
 
 	sdd "github.com/networkteam/sdd/pkg/application"
@@ -25,10 +26,12 @@ func (s *countingAttachmentStore) ReadAttachmentPage(ctx context.Context, id, na
 // asked number, from the top.
 type candidateIndex struct {
 	sdd.SearchIndexStore
-	hits []sdd.ScoredChunkHit
+	hits  []sdd.ScoredChunkHit
+	calls []int
 }
 
 func (s *candidateIndex) Nearest(_ context.Context, _ []sdd.IndexNamespace, _ []float32, limit int) ([]sdd.ScoredChunkHit, error) {
+	s.calls = append(s.calls, limit)
 	return s.hits[:min(limit, len(s.hits))], nil
 }
 
@@ -133,7 +136,7 @@ const closedEntry, openEntry = "20260101-100000-s-tac-cls", "20260101-100001-s-t
 // closedOpenSearch is an application over a closed gap, an open gap and the
 // done closing the first, with an index that serves the hits a test sets and
 // one real hit per gap to build them from.
-func closedOpenSearch(t *testing.T) (*sdd.Application, *candidateIndex, sdd.ScoredChunkHit, sdd.ScoredChunkHit) {
+func closedOpenSearch(t *testing.T) (*sdd.Application, *candidateIndex, *countingEmbeddings, sdd.ScoredChunkHit, sdd.ScoredChunkHit) {
 	t.Helper()
 	doc := func(path, kind string, extra map[string]any) sdd.EntryDocument {
 		frontmatter := map[string]any{"type": "signal", "kind": kind, "layer": "tactical", "summary": "Alpha " + kind}
@@ -182,13 +185,14 @@ func closedOpenSearch(t *testing.T) (*sdd.Application, *candidateIndex, sdd.Scor
 	if err != nil {
 		t.Fatal(err)
 	}
-	return app, index, closedHit, openHit
+	embeddings.reset()
+	return app, index, embeddings, closedHit, openHit
 }
 
 // More chunks of closed entries rank first than the first index request asks
 // for; a status filter must still find the open entry below them.
 func TestVectorSearchStatusFilterFindsEntryBelowTheFirstCut(t *testing.T) {
-	app, index, closedHit, openHit := closedOpenSearch(t)
+	app, index, _, closedHit, openHit := closedOpenSearch(t)
 	for range 500 {
 		index.hits = append(index.hits, closedHit)
 	}
@@ -207,7 +211,7 @@ func TestVectorSearchStatusFilterFindsEntryBelowTheFirstCut(t *testing.T) {
 // closed entry just below the first cut can still outrank the open entry seen
 // above it.
 func TestVectorSearchKeepsAskingBelowNegativeScores(t *testing.T) {
-	app, index, closedHit, openHit := closedOpenSearch(t)
+	app, index, _, closedHit, openHit := closedOpenSearch(t)
 	openHit.Score = -0.20
 	index.hits = append(index.hits, openHit)
 	openHit.Score = -0.30
@@ -223,5 +227,143 @@ func TestVectorSearchKeepsAskingBelowNegativeScores(t *testing.T) {
 	}
 	if len(result.EntryIDs) != 1 || result.EntryIDs[0] != closedEntry {
 		t.Fatalf("results = %v", result.EntryIDs)
+	}
+}
+
+// When no entry matches the filter, vector search must neither embed the query
+// nor scan the index.
+func TestVectorSearchSkipsIndexWhenNoCandidateMatches(t *testing.T) {
+	app, index, embeddings, closedHit, _ := closedOpenSearch(t)
+	for range 500 {
+		index.hits = append(index.hits, closedHit)
+	}
+
+	result, err := app.Search(t.Context(), sdd.RequestIdentity{Subject: "reader"}, "base", sdd.SearchRequest{
+		Filter: sdd.EntryFilter{Kinds: []types.Kind{types.KindAspiration}}, SyncMode: sdd.SearchSyncNone, Phrase: "alpha", Limit: 100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Hits) != 0 {
+		t.Fatalf("hits = %+v, want none", result.Hits)
+	}
+	if embeddings.queryEmbeds != 0 {
+		t.Errorf("queryEmbeds = %d, want 0", embeddings.queryEmbeds)
+	}
+	if len(index.calls) != 0 {
+		t.Errorf("Nearest calls = %v, want none", index.calls)
+	}
+}
+
+// When fewer entries match the filter than Limit, vector search must stop once
+// all matching candidates are ranked above the score bound instead of draining
+// the entire index trying to fill Limit.
+func TestVectorSearchStopsOnceAllCandidatesAreFinal(t *testing.T) {
+	app, index, _, closedHit, openHit := closedOpenSearch(t)
+	openHit.Score = 0.95
+	closedHit.Score = 0.50
+	index.hits = append(index.hits, openHit)
+	for range 5000 {
+		index.hits = append(index.hits, closedHit)
+	}
+
+	result, err := app.Search(t.Context(), sdd.RequestIdentity{Subject: "reader"}, "base", sdd.SearchRequest{
+		Filter: sdd.EntryFilter{Statuses: []types.StatusKind{types.StatusOpen}}, SyncMode: sdd.SearchSyncNone, Phrase: "alpha", Limit: 100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.EntryIDs) != 1 || result.EntryIDs[0] != openEntry {
+		t.Fatalf("results = %v, want [%s]", result.EntryIDs, openEntry)
+	}
+	if len(index.calls) != 1 {
+		t.Errorf("Nearest calls = %v, want 1 call (must stop once the sole candidate is final)", index.calls)
+	}
+}
+
+type filteredSpyIndex struct {
+	*localadapter.MemorySearchIndexStore
+	nearestCalls  []int
+	filteredCalls []struct {
+		entryIDs []string
+		limit    int
+	}
+}
+
+func (s *filteredSpyIndex) Nearest(ctx context.Context, namespaces []sdd.IndexNamespace, vector []float32, limit int) ([]sdd.ScoredChunkHit, error) {
+	s.nearestCalls = append(s.nearestCalls, limit)
+	return s.MemorySearchIndexStore.Nearest(ctx, namespaces, vector, limit)
+}
+
+func (s *filteredSpyIndex) NearestFiltered(ctx context.Context, namespaces []sdd.IndexNamespace, vector []float32, filter sdd.ChunkFilter, limit int) ([]sdd.ScoredChunkHit, error) {
+	s.filteredCalls = append(s.filteredCalls, struct {
+		entryIDs []string
+		limit    int
+	}{entryIDs: slices.Clone(filter.EntryIDs), limit: limit})
+	return s.MemorySearchIndexStore.NearestFiltered(ctx, namespaces, vector, filter, limit)
+}
+
+func TestVectorSearchUsesFilteredIndexCapability(t *testing.T) {
+	doc := func(path, kind string, extra map[string]any) sdd.EntryDocument {
+		frontmatter := map[string]any{"type": "signal", "kind": kind, "layer": "tactical", "summary": "Alpha " + kind}
+		maps.Copy(frontmatter, extra)
+		return sdd.EntryDocument{LogicalPath: path, Frontmatter: frontmatter, Body: "Alpha body."}
+	}
+	snapshot, err := sdd.BuildSnapshot(t.Context(), sdd.SnapshotData{Project: "base", Revision: "r1", Entries: []sdd.EntryDocument{
+		doc("2026/01/01-100000-s-tac-cls.md", "gap", nil),
+		doc("2026/01/01-100001-s-tac-opn.md", "gap", nil),
+		doc("2026/01/01-100002-s-tac-don.md", "done", map[string]any{"closes": []any{closedEntry}}),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spy := &filteredSpyIndex{MemorySearchIndexStore: localadapter.NewMemorySearchIndexStore()}
+	embeddings := &countingEmbeddings{}
+	runtime, err := sdd.NewProjectRuntime(sdd.ProjectRuntimeOptions{
+		Project: sdd.ProjectRef{ID: "base"}, Graph: staticGraphStore{snapshot: snapshot}, Embedder: embeddings, SearchIndex: spy, ExcludeEmbeddedFromIndex: true,
+		LLM: pkgllm.RunnerFunc(func(context.Context, pkgllm.Request) (pkgllm.Result, error) { return pkgllm.Result{}, nil }),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runtime.ReconcileSearchIndex(t.Context(), sdd.ReconcileSearchIndexCmd{}); err != nil {
+		t.Fatal(err)
+	}
+	app, err := sdd.NewApplication(sdd.ApplicationOptions{Access: &multiAccessResolver{base: runtime}, Sessions: noSessionStore{}, StagedBlobs: noBlobStore{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Filtered query pushes the exact candidate IDs into NearestFiltered without
+	// the 3x filter oversample multiplier.
+	res, err := app.Search(t.Context(), sdd.RequestIdentity{Subject: "reader"}, "base", sdd.SearchRequest{
+		Filter: sdd.EntryFilter{Statuses: []types.StatusKind{types.StatusOpen}}, SyncMode: sdd.SearchSyncNone, Phrase: "alpha", Limit: 100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(res.EntryIDs, []string{openEntry}) {
+		t.Fatalf("filtered results = %v, want [%s]", res.EntryIDs, openEntry)
+	}
+	if len(spy.nearestCalls) != 0 {
+		t.Errorf("Nearest calls = %v, want none when NearestFiltered applies", spy.nearestCalls)
+	}
+	if len(spy.filteredCalls) != 1 || !slices.Equal(spy.filteredCalls[0].entryIDs, []string{openEntry}) || spy.filteredCalls[0].limit != 50 {
+		t.Errorf("NearestFiltered calls = %+v, want [{[%s] 50}]", spy.filteredCalls, openEntry)
+	}
+
+	// Unfiltered query keeps using plain Nearest.
+	spy.filteredCalls = nil
+	res, err = app.Search(t.Context(), sdd.RequestIdentity{Subject: "reader"}, "base", sdd.SearchRequest{
+		SyncMode: sdd.SearchSyncNone, Phrase: "alpha", Limit: 10,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.EntryIDs) == 0 {
+		t.Fatal("unfiltered search returned no hits")
+	}
+	if len(spy.filteredCalls) != 0 || len(spy.nearestCalls) != 1 {
+		t.Errorf("unfiltered calls: filtered=%v nearest=%v, want 0 filtered and 1 nearest", spy.filteredCalls, spy.nearestCalls)
 	}
 }

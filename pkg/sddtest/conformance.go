@@ -598,6 +598,53 @@ func RunSearchIndexStoreTests(t *testing.T, factory func(*testing.T) SearchIndex
 		}
 	}
 
+	// Entry-filtered nearest search (optional capability): restricts hits to
+	// the listed entry IDs while preserving publication visibility, metadata,
+	// and non-shared slices.
+	if filteredCap, ok := fixture.Store.(sdd.SearchIndexFilteredStore); ok {
+		targetEntry := fixture.Chunks[0].Chunk.EntryID
+		filtered, err := filteredCap.NearestFiltered(ctx, []sdd.IndexNamespace{fixture.Namespace}, fixture.Query, sdd.ChunkFilter{EntryIDs: []string{targetEntry}}, len(fixture.Chunks))
+		if err != nil {
+			t.Fatalf("NearestFiltered(%s): %v", targetEntry, err)
+		}
+		if len(filtered) == 0 {
+			t.Fatalf("NearestFiltered(%s) returned no hits", targetEntry)
+		}
+		for _, hit := range filtered {
+			if hit.EntryID != targetEntry {
+				t.Errorf("NearestFiltered(%s) returned chunk of entry %q", targetEntry, hit.EntryID)
+			}
+			for i := range hit.Breadcrumb {
+				hit.Breadcrumb[i] = "sddtest-filtered-mutated"
+			}
+		}
+		rechecked, err := filteredCap.NearestFiltered(ctx, []sdd.IndexNamespace{fixture.Namespace}, fixture.Query, sdd.ChunkFilter{EntryIDs: []string{targetEntry}}, len(fixture.Chunks))
+		if err != nil {
+			t.Fatalf("NearestFiltered after mutating hits: %v", err)
+		}
+		for _, hit := range rechecked {
+			if !slices.Equal(hit.Breadcrumb, byChunk[hit.ChunkID].Chunk.Breadcrumb) {
+				t.Errorf("NearestFiltered hit %q Breadcrumb = %v after caller mutation, want %v", hit.ChunkID, hit.Breadcrumb, byChunk[hit.ChunkID].Chunk.Breadcrumb)
+			}
+		}
+		for name, ids := range map[string][]string{"empty": {}, "unknown": {"sddtest-nonexistent"}} {
+			none, err := filteredCap.NearestFiltered(ctx, []sdd.IndexNamespace{fixture.Namespace}, fixture.Query, sdd.ChunkFilter{EntryIDs: ids}, len(fixture.Chunks))
+			if err != nil {
+				t.Fatalf("NearestFiltered(%s): %v", name, err)
+			}
+			if len(none) != 0 {
+				t.Errorf("NearestFiltered(%s) returned %d hits, want 0", name, len(none))
+			}
+		}
+		unfiltered, err := filteredCap.NearestFiltered(ctx, []sdd.IndexNamespace{fixture.Namespace}, fixture.Query, sdd.ChunkFilter{}, len(fixture.Chunks))
+		if err != nil {
+			t.Fatalf("NearestFiltered(nil): %v", err)
+		}
+		if len(unfiltered) != len(hits) {
+			t.Errorf("NearestFiltered(nil) returned %d hits, want %d", len(unfiltered), len(hits))
+		}
+	}
+
 	// Monotonic reconciliation without revision invalidation, and no
 	// filter-shaped deletion: reconciling a NEW entry under an unrelated
 	// revision adds it and leaves every prior chunk in place — nothing is

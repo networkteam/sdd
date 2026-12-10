@@ -154,12 +154,26 @@ func (s *MemorySearchIndexStore) PublishEntry(ctx context.Context, version app.S
 	return nil
 }
 
-func (s *MemorySearchIndexStore) Nearest(_ context.Context, namespaces []app.IndexNamespace, vector []float32, limit int) ([]app.ScoredChunkHit, error) {
+func (s *MemorySearchIndexStore) Nearest(ctx context.Context, namespaces []app.IndexNamespace, vector []float32, limit int) ([]app.ScoredChunkHit, error) {
+	return s.NearestFiltered(ctx, namespaces, vector, app.ChunkFilter{}, limit)
+}
+
+func (s *MemorySearchIndexStore) NearestFiltered(_ context.Context, namespaces []app.IndexNamespace, vector []float32, filter app.ChunkFilter, limit int) ([]app.ScoredChunkHit, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	var allowed map[string]bool
+	if filter.EntryIDs != nil {
+		allowed = make(map[string]bool, len(filter.EntryIDs))
+		for _, id := range filter.EntryIDs {
+			allowed[id] = true
+		}
+	}
 	var result []app.ScoredChunkHit
 	for _, namespace := range namespaces {
 		for _, item := range s.chunks[namespace] {
+			if allowed != nil && !allowed[item.Chunk.EntryID] {
+				continue
+			}
 			if !s.published[app.SearchEntryVersion{Namespace: namespace, EntryID: item.Chunk.EntryID, EntryHash: item.Chunk.EntryHash}] {
 				continue
 			}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
@@ -44,51 +45,73 @@ func (r *ProjectRuntime) vectorSearch(ctx context.Context, snapshot *Snapshot, a
 		}
 	}
 
-	embedded, err := r.options.Embedder.Embed(ctx, embed.Request{Purpose: embed.PurposeQuery, Texts: []string{request.Phrase}})
-	if err != nil {
-		return nil, err
-	}
-	if len(embedded.Vectors) != 1 || len(embedded.Vectors[0]) == 0 {
-		return nil, fmt.Errorf("sdd: embedder returned an invalid query vector")
-	}
-
-	limit := request.EffectiveLimit()
-	// Filters drop hits after the index's cut, so the chunk count widens until
-	// the ranking is final (see model.VectorRankingFinal).
-	asked := model.VectorChunkLimit(limit, !request.Filter.IsZero())
 	candidates := candidateSet(snapshot.graph, request, r.options.ExcludeEmbeddedFromIndex)
-	if hashes == nil {
-		hashes = map[string]string{}
-	}
+	candidateCount := len(candidates)
+	limit := request.EffectiveLimit()
 	var vector *query.SearchResult
-	for {
-		hits, err := r.options.SearchIndex.Nearest(ctx, []IndexNamespace{namespace}, embedded.Vectors[0], asked)
+	if candidateCount == 0 {
+		vector = &query.SearchResult{Mode: query.SearchModeVector}
+	} else {
+		embedded, err := r.options.Embedder.Embed(ctx, embed.Request{Purpose: embed.PurposeQuery, Texts: []string{request.Phrase}})
 		if err != nil {
 			return nil, err
 		}
-		if request.SyncMode == query.SearchSyncNone {
-			var entries []*model.Entry
-			for _, hit := range hits {
-				if entry, ok := candidates[hit.EntryID]; ok && hit.EntryHash != "" {
-					entries = append(entries, entry)
-					delete(candidates, hit.EntryID)
-				}
+		if len(embedded.Vectors) != 1 || len(embedded.Vectors[0]) == 0 {
+			return nil, fmt.Errorf("sdd: embedder returned an invalid query vector")
+		}
+
+		targetLimit := min(limit, candidateCount)
+		filteredStore, hasFiltered := r.options.SearchIndex.(SearchIndexFilteredStore)
+		var entryIDs []string
+		useFiltered := hasFiltered && !request.Filter.IsZero() && candidateCount <= maxIndexFilterEntryIDs
+		if useFiltered {
+			entryIDs = make([]string, 0, candidateCount)
+			for id := range candidates {
+				entryIDs = append(entryIDs, id)
 			}
-			added, err := r.currentEntryHashes(ctx, entries, attachments)
+			slices.Sort(entryIDs)
+		}
+		// Filters drop hits after the index's cut when the store cannot filter
+		// itself, so the chunk count widens until the ranking is final (see
+		// model.VectorRankingFinal).
+		asked := model.VectorChunkLimit(targetLimit, !request.Filter.IsZero() && !useFiltered)
+		if hashes == nil {
+			hashes = map[string]string{}
+		}
+		for {
+			var hits []ScoredChunkHit
+			if useFiltered {
+				hits, err = filteredStore.NearestFiltered(ctx, []IndexNamespace{namespace}, embedded.Vectors[0], ChunkFilter{EntryIDs: entryIDs}, asked)
+			} else {
+				hits, err = r.options.SearchIndex.Nearest(ctx, []IndexNamespace{namespace}, embedded.Vectors[0], asked)
+			}
 			if err != nil {
 				return nil, err
 			}
-			maps.Copy(hashes, added)
+			if request.SyncMode == query.SearchSyncNone {
+				var entries []*model.Entry
+				for _, hit := range hits {
+					if entry, ok := candidates[hit.EntryID]; ok && hit.EntryHash != "" {
+						entries = append(entries, entry)
+						delete(candidates, hit.EntryID)
+					}
+				}
+				added, err := r.currentEntryHashes(ctx, entries, attachments)
+				if err != nil {
+					return nil, err
+				}
+				maps.Copy(hashes, added)
+			}
+			vector = r.vectorResult(snapshot.graph, request, hits, hashes)
+			scores := make([]float32, len(vector.Entries))
+			for i, e := range vector.Entries {
+				scores[i] = e.Score
+			}
+			if model.VectorRankingFinal(scores, targetLimit, asked, len(hits), model.VectorScoreBound(lowestHitScore(hits), minStatusMultiplier, 1)) {
+				break
+			}
+			asked *= 2
 		}
-		vector = r.vectorResult(snapshot.graph, request, hits, hashes)
-		scores := make([]float32, len(vector.Entries))
-		for i, e := range vector.Entries {
-			scores[i] = e.Score
-		}
-		if model.VectorRankingFinal(scores, limit, asked, len(hits), model.VectorScoreBound(lowestHitScore(hits), minStatusMultiplier, 1)) {
-			break
-		}
-		asked *= 2
 	}
 	if len(request.Terms) == 0 {
 		return vector, nil
@@ -307,6 +330,11 @@ func publicSnippet(body string) string {
 // minStatusMultiplier is the smallest factor publicStatusMultiplier applies;
 // the largest is 1.
 const minStatusMultiplier = 0.25
+
+// maxIndexFilterEntryIDs caps the candidate list pushed into NearestFiltered so
+// a broad filter over a large graph falls back to unfiltered Nearest rather
+// than passing thousands of IDs per query.
+const maxIndexFilterEntryIDs = 2000
 
 func lowestHitScore(hits []ScoredChunkHit) float32 {
 	if len(hits) == 0 {

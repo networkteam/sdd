@@ -242,6 +242,10 @@ func (f *SearchFinder) runVector(ctx context.Context, q query.SearchQuery) ([]qu
 	if q.Phrase == "" {
 		return nil, errors.New("vector search requires a non-empty --query phrase")
 	}
+	candidates := f.candidates(q)
+	if len(candidates) == 0 {
+		return nil, nil
+	}
 	embedded, err := f.embedder.Embed(ctx, embed.Request{Purpose: embed.PurposeQuery, Texts: []string{q.Phrase}})
 	if err != nil {
 		return nil, fmt.Errorf("embedding query phrase: %w", err)
@@ -252,7 +256,7 @@ func (f *SearchFinder) runVector(ctx context.Context, q query.SearchQuery) ([]qu
 	}
 
 	limit := q.EffectiveLimit()
-	candidates := f.candidates(q)
+	targetLimit := min(limit, len(candidates))
 	candidateSet := make(map[string]*model.Entry, len(candidates))
 	for _, e := range candidates {
 		candidateSet[e.ID] = e
@@ -268,7 +272,7 @@ func (f *SearchFinder) runVector(ctx context.Context, q query.SearchQuery) ([]qu
 	// A large entry can own many chunks (d-tac-lqr owns 24), and filters drop
 	// hits after the index's cut, so the chunk count widens until the ranking
 	// is final (see model.VectorRankingFinal).
-	asked := model.VectorChunkLimit(limit, !q.Filter.IsZero())
+	asked := model.VectorChunkLimit(targetLimit, !q.Filter.IsZero())
 	for {
 		indexHits, err := f.indexStore.Query(ctx, embeddings[0], asked)
 		if err != nil {
@@ -282,7 +286,7 @@ func (f *SearchFinder) runVector(ctx context.Context, q query.SearchQuery) ([]qu
 		for i, e := range out {
 			scores[i] = e.Score
 		}
-		if model.VectorRankingFinal(scores, limit, asked, len(indexHits), model.VectorScoreBound(lowestScore(indexHits), minVectorFactor, maxVectorFactor)) {
+		if model.VectorRankingFinal(scores, targetLimit, asked, len(indexHits), model.VectorScoreBound(lowestScore(indexHits), minVectorFactor, maxVectorFactor)) {
 			if len(out) > limit {
 				out = out[:limit]
 			}

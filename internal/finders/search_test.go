@@ -546,3 +546,26 @@ func TestSearchFinder_VectorModeFindsFilteredEntryBelowTheFirstCut(t *testing.T)
 		})
 	}
 }
+
+func TestSearchFinder_VectorModeSkipsEmbedWhenNoCandidateMatches(t *testing.T) {
+	t.Parallel()
+	gap := entry("20260101-100000-s-tac-gap", withContent("apple notes"), withKind(model.KindGap))
+	gap.Summary = "apple summary"
+	g := model.NewGraph([]*model.Entry{gap})
+	emb := &fakeEmbedder{}
+	f := NewSearchFinder(SearchFinderOptions{Graph: g, GraphDir: t.TempDir(), Embedder: emb, IndexStore: loadSearchIndex(t, g)})
+	emb.calls = 0
+
+	res, err := f.Search(context.Background(), query.SearchQuery{
+		Phrase: "apple", Limit: 10, Filter: model.GraphFilter{Kinds: []model.Kind{model.KindAspiration}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Entries) != 0 {
+		t.Fatalf("entries = %+v, want none", res.Entries)
+	}
+	if emb.calls != 0 {
+		t.Errorf("embedder calls = %d, want 0", emb.calls)
+	}
+}
