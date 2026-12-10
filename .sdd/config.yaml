@@ -6,5 +6,5 @@ graph_dir: .sdd/graph
 default_branch: main
 skill_scope: project
 # Agent profiles sdd init renders skills for (.claude/skills/, .agents/skills/).
-supported_agents: [claude, codex]
+supported_agents: [claude, codex, antigravity]
 repo_id: github.com/networkteam/sdd
