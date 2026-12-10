@@ -196,6 +196,9 @@ func TestMergeAntigravityPluginJSON(t *testing.T) {
 	if _, _, err := model.MergeAntigravityPluginJSON([]byte("{bad")); err == nil {
 		t.Error("expected error on malformed plugin.json")
 	}
+	if _, _, err := model.MergeAntigravityPluginJSON([]byte("null")); err == nil {
+		t.Error("expected error on null plugin.json root")
+	}
 }
 
 func TestMergeAntigravityMCPJSON(t *testing.T) {
@@ -233,6 +236,9 @@ func TestMergeAntigravityMCPJSON(t *testing.T) {
 	if err != nil || changed || string(out) != string(custom) {
 		t.Errorf("existing sdd server must stay untouched: changed=%v err=%v out=%s", changed, err, out)
 	}
+	if _, _, err := model.MergeAntigravityMCPJSON([]byte("null")); err == nil {
+		t.Error("expected error on null mcp_config.json root")
+	}
 }
 
 func TestMergeAntigravitySettingsAllow(t *testing.T) {
@@ -260,6 +266,9 @@ func TestMergeAntigravitySettingsAllow(t *testing.T) {
 	// Idempotent on repeat.
 	if _, changed, err := model.MergeAntigravitySettingsAllow(out); err != nil || changed {
 		t.Errorf("repeat should be no-op: changed=%v err=%v", changed, err)
+	}
+	if _, _, err := model.MergeAntigravitySettingsAllow([]byte("null")); err == nil {
+		t.Error("expected error on null settings.json root")
 	}
 }
 

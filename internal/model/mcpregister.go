@@ -67,11 +67,9 @@ const (
 // top-level keys round-trip. Keys re-order (Go marshals maps sorted) — a
 // one-time cost of not carrying a comment-preserving JSON editor.
 func MergeClaudeMCPJSON(existing []byte) ([]byte, bool, error) {
-	root := map[string]any{}
-	if len(bytes.TrimSpace(existing)) > 0 {
-		if err := json.Unmarshal(existing, &root); err != nil {
-			return nil, false, fmt.Errorf("parsing .mcp.json: %w", err)
-		}
+	root, err := unmarshalJSONObject(existing, ".mcp.json")
+	if err != nil {
+		return nil, false, err
 	}
 	servers := map[string]any{}
 	if raw, ok := root["mcpServers"]; ok {
@@ -108,11 +106,9 @@ func MergeAntigravitySettingsAllow(existing []byte) ([]byte, bool, error) {
 }
 
 func mergePermissionsAllow(existing []byte, filename, allowRule string) ([]byte, bool, error) {
-	root := map[string]any{}
-	if len(bytes.TrimSpace(existing)) > 0 {
-		if err := json.Unmarshal(existing, &root); err != nil {
-			return nil, false, fmt.Errorf("parsing %s: %w", filename, err)
-		}
+	root, err := unmarshalJSONObject(existing, filename)
+	if err != nil {
+		return nil, false, err
 	}
 	perms := map[string]any{}
 	if raw, ok := root["permissions"]; ok {
@@ -143,14 +139,12 @@ func mergePermissionsAllow(existing []byte, filename, allowRule string) ([]byte,
 // the sdd workspace plugin with a version so strict validation passes. An
 // existing manifest that already sets name is left untouched.
 func MergeAntigravityPluginJSON(existing []byte) ([]byte, bool, error) {
-	root := map[string]any{}
-	if len(bytes.TrimSpace(existing)) > 0 {
-		if err := json.Unmarshal(existing, &root); err != nil {
-			return nil, false, fmt.Errorf("parsing plugin.json: %w", err)
-		}
-		if _, ok := root["name"]; ok {
-			return existing, false, nil
-		}
+	root, err := unmarshalJSONObject(existing, "plugin.json")
+	if err != nil {
+		return nil, false, err
+	}
+	if _, ok := root["name"]; ok {
+		return existing, false, nil
 	}
 	root["name"] = "sdd"
 	if _, ok := root["version"]; !ok {
@@ -162,11 +156,9 @@ func MergeAntigravityPluginJSON(existing []byte) ([]byte, bool, error) {
 // MergeAntigravityMCPJSON ensures .agents/plugins/sdd/mcp_config.json declares
 // the stdio `sdd serve` server. An existing sdd entry is left untouched.
 func MergeAntigravityMCPJSON(existing []byte) ([]byte, bool, error) {
-	root := map[string]any{}
-	if len(bytes.TrimSpace(existing)) > 0 {
-		if err := json.Unmarshal(existing, &root); err != nil {
-			return nil, false, fmt.Errorf("parsing mcp_config.json: %w", err)
-		}
+	root, err := unmarshalJSONObject(existing, "mcp_config.json")
+	if err != nil {
+		return nil, false, err
 	}
 	servers := map[string]any{}
 	if raw, ok := root["mcpServers"]; ok {
@@ -184,6 +176,20 @@ func MergeAntigravityMCPJSON(existing []byte) ([]byte, bool, error) {
 	}
 	root["mcpServers"] = servers
 	return marshalJSONFile(root)
+}
+
+func unmarshalJSONObject(existing []byte, filename string) (map[string]any, error) {
+	if len(bytes.TrimSpace(existing)) == 0 {
+		return map[string]any{}, nil
+	}
+	var root map[string]any
+	if err := json.Unmarshal(existing, &root); err != nil {
+		return nil, fmt.Errorf("parsing %s: %w", filename, err)
+	}
+	if root == nil {
+		return nil, fmt.Errorf("%s: root must be a JSON object", filename)
+	}
+	return root, nil
 }
 
 // marshalJSONFile renders a config map as 2-space-indented JSON with a
