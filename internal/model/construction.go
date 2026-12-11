@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/networkteam/sdd/pkg/application/types"
 )
 
 // EntryConstruction is the single boundary for composing a graph entry: the
@@ -70,7 +72,7 @@ type RoleFields struct {
 type ProcedureFields struct {
 	Canonical string
 	Class     ProcedureClass
-	Spec      *ProcedureSpecRaw
+	Spec      *types.ProcedureSpec
 }
 
 // AnnotationFields carries an annotation's topic assignments.

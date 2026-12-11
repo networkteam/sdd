@@ -1,4 +1,5 @@
 ---
+import Arrow from "./Arrow.astro";
 import DiagramFrame from "./DiagramFrame.astro";
 ---
 
@@ -127,7 +128,7 @@ import DiagramFrame from "./DiagramFrame.astro";
         <use href="#mk-idea" x="874" y="394" width="12" height="12"></use>
         <line x1="646" y1="420" x2="894" y2="420" stroke="#e6eaec" stroke-width="1"></line>
         <line x1="652" y1="446" x2="652" y2="462" stroke="#0f766e" stroke-width="1.6"></line>
-        <line x1="652" y1="476" x2="652" y2="490" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="3 3" marker-end="url(#ar-grey)"></line>
+        <Arrow from={[652, 475]} fromDir={[0, 1]} to={[652, 495]} toDir={[0, 1]} variant="idea" heads="end" width={1.6} gap={1.5} />
         <use href="#mk-works" x="646" y="433" width="12" height="12"></use>
         <text class="s-b" x="670" y="443">terminal with a coding agent</text>
         <text class="s-m" x="670" y="456">the current way in, for technical people</text>

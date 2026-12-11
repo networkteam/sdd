@@ -582,19 +582,20 @@ func showCmd() *cli.Command {
 			if err != nil {
 				return err
 			}
-			opts := presenters.ShowOptions{WithSummary: cmd.Bool("with-summary")}
+			entries := result.Structured()
+			opts := presenters.ShowOptions{WithSummary: cmd.Bool("with-summary"), AttachmentPaths: true}
 
 			// Renderer selection: an explicit --format text, NO_COLOR, or a
 			// non-terminal stdout all take the plain markdown renderer; an
 			// interactive terminal gets the styled view (d-cpt-5f4 / d-cpt-mvb).
 			if cmd.String("format") == "text" || os.Getenv("NO_COLOR") != "" || !cliout.IsTerminalWriter(cmd.Writer) {
-				presenters.RenderShow(cmd.Writer, result, opts)
+				presenters.RenderShow(cmd.Writer, entries, opts)
 				return nil
 			}
 			if w, _, err := term.GetSize(cmd.Writer.(interface{ Fd() uintptr }).Fd()); err == nil {
 				opts.Width = w
 			}
-			presenters.RenderShowStyled(cmd.Writer, result, opts)
+			presenters.RenderShowStyled(cmd.Writer, entries, opts)
 			return nil
 		},
 	}
@@ -1323,6 +1324,7 @@ func promptAgents(cmd *cli.Command) ([]model.AgentTarget, error) {
 		Options: []tui.MultiSelectOption[model.AgentTarget]{
 			{Label: "claude", Hint: ".claude/skills/ — Claude Code", Value: model.AgentClaude, Selected: true},
 			{Label: "codex", Hint: ".agents/skills/ — Codex (Agent Skills standard)", Value: model.AgentCodex},
+			{Label: "antigravity", Hint: ".agents/skills/ + .agents/plugins/sdd/ — Antigravity", Value: model.AgentAntigravity},
 		},
 	})
 }
@@ -1408,7 +1410,7 @@ func initCmd() *cli.Command {
 			},
 			&cli.StringSliceFlag{
 				Name:  "agents",
-				Usage: "Agent targets to render skills for: claude, codex (prompted interactively on fresh init; defaults to claude)",
+				Usage: "Agent targets to render skills for: claude, codex, antigravity (prompted interactively on fresh init; defaults to claude)",
 			},
 			&cli.BoolFlag{
 				Name:  "force",

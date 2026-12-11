@@ -33,6 +33,11 @@ type AcquiredSnapshot struct {
 	Release func() error
 }
 
+// ErrRevisionUnavailable is what a SnapshotReader wraps when the requested
+// ExactRevision does not exist or is no longer retained; reads report it as
+// ErrorRevisionUnavailable.
+var ErrRevisionUnavailable = errors.New("sdd: revision is unavailable")
+
 // SnapshotReader is an optional GraphStore capability for pinned reads. Hosts
 // retain exact revisions independently of lease lifetime for durable jobs.
 // IncludesRevision is a causal guarantee, never lexical revision comparison.

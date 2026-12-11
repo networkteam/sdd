@@ -29,11 +29,13 @@ func TestRenderSearch_RelativePercentages(t *testing.T) {
 
 	a := mkEntry("20260101-100000-s-tac-aaa", model.KindGap)
 	b := mkEntry("20260101-100001-s-tac-bbb", model.KindGap)
+	g := model.NewGraph([]*model.Entry{a, b})
 
 	res := &query.SearchResult{
 		Entries: []query.SearchEntry{
 			{
 				Entry: a,
+				Owner: g,
 				Score: 0.95,
 				Citations: []query.Citation{
 					{Snippet: "alpha-strong", IsSummary: true, Score: 0.95},
@@ -42,6 +44,7 @@ func TestRenderSearch_RelativePercentages(t *testing.T) {
 			},
 			{
 				Entry: b,
+				Owner: g,
 				Score: 0.50,
 				Citations: []query.Citation{
 					{Snippet: "beta-only", IsSummary: true, Score: 0.50},
@@ -50,9 +53,8 @@ func TestRenderSearch_RelativePercentages(t *testing.T) {
 		},
 	}
 
-	g := model.NewGraph([]*model.Entry{a, b})
 	var buf bytes.Buffer
-	RenderSearch(&buf, res, g)
+	RenderSearch(&buf, res.Structured())
 
 	out := buf.String()
 	// Top citation in the result set must show 100%.
@@ -72,7 +74,7 @@ func TestRenderSearch_RelativePercentages(t *testing.T) {
 func TestRenderSearch_EmptyResult(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
-	RenderSearch(&buf, &query.SearchResult{}, model.NewGraph(nil))
+	RenderSearch(&buf, nil)
 	if !strings.Contains(buf.String(), "(no matches)") {
 		t.Errorf("expected (no matches) marker; got %q", buf.String())
 	}
@@ -81,9 +83,11 @@ func TestRenderSearch_EmptyResult(t *testing.T) {
 func TestRenderSearch_AllCitationsRendered(t *testing.T) {
 	t.Parallel()
 	a := mkEntry("20260101-100000-s-tac-aaa", model.KindGap)
+	g := model.NewGraph([]*model.Entry{a})
 	res := &query.SearchResult{
 		Entries: []query.SearchEntry{{
 			Entry: a,
+			Owner: g,
 			Score: 1.0,
 			Citations: []query.Citation{
 				{Snippet: "first", IsSummary: true, Score: 1.0},
@@ -92,9 +96,8 @@ func TestRenderSearch_AllCitationsRendered(t *testing.T) {
 			},
 		}},
 	}
-	g := model.NewGraph([]*model.Entry{a})
 	var buf bytes.Buffer
-	RenderSearch(&buf, res, g)
+	RenderSearch(&buf, res.Structured())
 
 	// Three citation lines for one entry — verify each appears with its
 	// own breadcrumb/snippet.

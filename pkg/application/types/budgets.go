@@ -23,3 +23,12 @@ type ShowTreeBudget struct {
 	MaxNodes    int
 	MaxChildren int
 }
+
+// LinkPage selects Limit of a shown entry's direct links in one direction,
+// from Offset, in the order the tree lists them. The tree expands only the
+// selected links; the direction's total still counts them all. Zero Limit
+// selects every link from Offset.
+type LinkPage struct {
+	Offset int
+	Limit  int
+}

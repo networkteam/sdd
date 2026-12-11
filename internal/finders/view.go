@@ -251,7 +251,7 @@ func executeSection(g *model.Graph, wipMarkers []*model.WIPMarker, section model
 		entries = filterByKinds(entries, kinds)
 	}
 	for _, names := range spec.participantFilters {
-		entries = filterByParticipants(entries, names)
+		entries = model.FilterByParticipants(entries, names)
 	}
 	for _, intents := range spec.intentFilters {
 		entries = filterByIntents(entries, intents)
@@ -485,9 +485,9 @@ func parseSectionFunction(spec *sectionSpec, fn model.Function) error {
 			return fmt.Errorf("layer: %w", err)
 		}
 		if abbrev, ok := model.LayerFromAbbrev[s]; ok {
-			spec.filter.Layer = abbrev
+			spec.filter.Layers = []model.Layer{abbrev}
 		} else {
-			spec.filter.Layer = model.Layer(s)
+			spec.filter.Layers = []model.Layer{model.Layer(s)}
 		}
 
 	case fn.Name == "type":
@@ -500,12 +500,12 @@ func parseSectionFunction(spec *sectionSpec, fn model.Function) error {
 		}
 		// Resolve the abbrev form (d/s) to the canonical EntryType; full
 		// names (decision/signal) pass through. g.Filter applies the
-		// resulting spec.filter.Type, so no apply-stage wiring is needed —
+		// resulting spec.filter.Types, so no apply-stage wiring is needed —
 		// this mirrors layer() onto the shared GraphFilter.
 		if abbrev, ok := model.TypeFromAbbrev[s]; ok {
-			spec.filter.Type = abbrev
+			spec.filter.Types = []model.EntryType{abbrev}
 		} else {
-			spec.filter.Type = model.EntryType(s)
+			spec.filter.Types = []model.EntryType{model.EntryType(s)}
 		}
 
 	case fn.Name == "since":
@@ -962,28 +962,6 @@ func filterByKinds(entries []*model.Entry, kinds []model.Kind) []*model.Entry {
 	for _, e := range entries {
 		if _, ok := set[e.Kind]; ok {
 			out = append(out, e)
-		}
-	}
-	return out
-}
-
-// filterByParticipants keeps entries listing at least one of names in their
-// participants (disjunction within a single participant() call). Matching is
-// exact against the canonical strings stored on the entry — the participants
-// field carries canonicals only (d-cpt-979), so a canonical identifies an
-// author unambiguously without alias resolution.
-func filterByParticipants(entries []*model.Entry, names []string) []*model.Entry {
-	want := make(map[string]struct{}, len(names))
-	for _, n := range names {
-		want[n] = struct{}{}
-	}
-	var out []*model.Entry
-	for _, e := range entries {
-		for _, p := range e.Participants {
-			if _, ok := want[p]; ok {
-				out = append(out, e)
-				break
-			}
 		}
 	}
 	return out

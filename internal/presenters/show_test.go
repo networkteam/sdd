@@ -2,6 +2,7 @@ package presenters_test
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/bradleyjkemp/cupaloy/v2"
@@ -10,6 +11,7 @@ import (
 	"github.com/networkteam/sdd/internal/model"
 	"github.com/networkteam/sdd/internal/presenters"
 	"github.com/networkteam/sdd/internal/query"
+	"github.com/networkteam/sdd/pkg/application/types"
 )
 
 // renderShow exercises the finder + presenter together.
@@ -25,7 +27,7 @@ func renderShow(t *testing.T, g *model.Graph, ids []string, opts ...showOpt) str
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer
-	presenters.RenderShow(&buf, result, cfg.render)
+	presenters.RenderShow(&buf, result.Structured(), cfg.render)
 	return buf.String()
 }
 
@@ -329,7 +331,7 @@ func TestRenderShowStyled_ColorDisabled(t *testing.T) {
 		t.Fatal(err)
 	}
 	var buf bytes.Buffer
-	presenters.RenderShowStyled(&buf, result, presenters.ShowOptions{Width: 80})
+	presenters.RenderShowStyled(&buf, result.Structured(), presenters.ShowOptions{Width: 80})
 	out := buf.String()
 
 	for _, want := range []string{
@@ -437,4 +439,21 @@ Do the work.
 	}
 	g := model.NewGraph([]*model.Entry{e})
 	cupaloy.SnapshotT(t, renderShow(t, g, []string{e.ID}))
+}
+
+func TestRenderShowAttachmentPaths(t *testing.T) {
+	entry := types.GraphEntry{ID: "20260625-115201-s-cpt-6h6", DisplayID: "20260625-115201-s-cpt-6h6", Attachments: []string{"design.md"}}
+	for _, tc := range []struct {
+		paths bool
+		want  string
+	}{
+		{false, "    - design.md\n"},
+		{true, "    - 2026/06/25-115201-s-cpt-6h6/design.md\n"},
+	} {
+		var buf bytes.Buffer
+		presenters.RenderShow(&buf, []types.ShownEntry{{Entry: entry}}, presenters.ShowOptions{AttachmentPaths: tc.paths})
+		if !strings.Contains(buf.String(), "attachments:\n"+tc.want) {
+			t.Errorf("paths %v: output\n%s\nwant attachment line %q", tc.paths, buf.String(), tc.want)
+		}
+	}
 }

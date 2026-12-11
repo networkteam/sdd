@@ -123,7 +123,7 @@ type PerRepoConfig struct {
 	// initialized before the readiness-check work landed.
 	SkillScope Scope `yaml:"skill_scope,omitempty"`
 	// SupportedAgents lists the agent targets `sdd init` renders skills for
-	// (e.g. claude, codex). A project-level committed decision in
+	// (e.g. claude, codex, antigravity). A project-level committed decision in
 	// .sdd/config.yaml: every contributor renders the same set, and each
 	// agent reads only its own dir. Chosen via multi-select on first run.
 	// Empty means the pre-multi-agent default (Claude alone).
@@ -557,10 +557,9 @@ func FormatConfig(cfg PerRepoConfig) string {
 	} else {
 		skillScopeBlock += "# skill_scope: project\n"
 	}
-	supportedAgentsBlock := "# Agent targets `sdd init` renders skills for. Each listed agent gets its\n" +
-		"# own rendered, committed skill dir (claude → .claude/skills/, codex →\n" +
-		"# .agents/skills/). Chosen via multi-select on first run; every contributor\n" +
-		"# on the repo renders the same set.\n"
+	supportedAgentsBlock := "# Agent targets `sdd init` renders skills for (claude → .claude/skills/,\n" +
+		"# codex and antigravity → .agents/skills/). Chosen via multi-select on\n" +
+		"# first run; every contributor on the repo renders the same set.\n"
 	if len(cfg.SupportedAgents) > 0 {
 		names := make([]string, len(cfg.SupportedAgents))
 		for i, a := range cfg.SupportedAgents {

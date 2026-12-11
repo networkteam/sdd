@@ -1,0 +1,250 @@
+---
+title: Entry structure
+description: What each part of a graph entry means, from its ID and layer to its references, closes, supersedes and status.
+---
+
+import KindOverview from "../../../components/kinds/KindOverview.astro";
+
+Every entry in the graph has the same parts. Your agent shows them when it plays an entry back to you before recording it, and when it brings up an entry from the graph. In full, an entry's header looks like this:
+
+```yaml
+---
+id: 20261104-091530-d-tac-k2m
+type: decision
+kind: plan
+layer: tactical
+confidence: medium
+participants:
+    - Dana
+topics:
+    - shop/pre-orders
+refs:
+    - id: 20261103-170212-s-tac-8qa
+      kind: addresses
+      desc: the waiting-time gap this plan answers
+status: active
+time: "2026-11-04 09:15:30"
+---
+```
+
+## ID and time
+
+An ID reads as date and time, type, layer and a random suffix:
+
+```text
+20261104-091530-d-tac-k2m
+```
+
+- date and time: when the entry was written, here 4 November 2026 at 09:15:30
+- type: `s` for a signal, `d` for a decision
+- layer: `stg` strategic, `cpt` conceptual, `tac` tactical, `ops` operational, `prc` process
+- suffix: three random letters or digits that keep IDs unique
+
+The short form `d-tac-k2m` drops the date and time. Your agent uses it in dialogue, and you can use it to name an entry. An entry in a [connected repository](/sdd/guides/connected-repositories/) is named with that repository's ID in front, `<repo-id>:<entry-id>`.
+
+The file of an entry follows from its ID: `.sdd/graph/2026/11/04-091530-d-tac-k2m.md`.
+
+`time` repeats the date and time from the ID. It records when the entry was written, not when its observation was made or its decision taken. An entry recording last month's meeting carries today's time, and its text says when the meeting was.
+
+## Type and kind
+
+The type says whether the entry records something noticed, a signal, or something committed to, a decision. The kind says which question the entry answers. Each kind links to its card on [Entry kinds](/sdd/reference/entry-kinds/).
+
+<KindOverview cardsHref="/sdd/reference/entry-kinds/" />
+
+## Layer
+
+The layer names the depth of the thinking an entry holds. Each example is something a person might say that becomes an entry at that layer.
+
+- **Strategic** (`stg`): why, direction.
+  > "We want to grow by serving our regulars better, not by opening a second shop."
+- **Conceptual** (`cpt`): approach, shape.
+  > "Regulars should order ahead online and collect at a separate counter."
+- **Tactical** (`tac`): structures, trade-offs.
+  > "Let's close pre-orders at 8 pm the day before, so we can bake them in one batch. We lose the late orders."
+- **Operational** (`ops`): individual steps.
+  > "Put up the pickup sign before we open on Monday."
+- **Process** (`prc`): how we work.
+  > "From now on, both of us agree on a change to opening hours before we announce it."
+
+The layer names depth, not urgency or importance. It names where the thinking arrived, not where its inputs sit. An insight drawn from several operational deviations is strategic if that is where its reasoning landed. A question takes the layer of the unknown itself, not of the occasion that raised it: a doubt that came up in day-to-day handovers can open a conceptual question.
+
+Some kinds have a fixed or a typical layer:
+
+- Actors, roles and procedures are always process, because they describe how the project works, not the work.
+- Most aspirations are strategic, because setting direction for the whole is strategic thinking.
+- Most foci are tactical, because arranging current work is tactical. A focus at a higher layer reaches further and names its work less specifically.
+
+## Confidence
+
+`high`, `medium` or `low`: how much evidence backs the entry. `medium` means plausible but not yet checked. `low` means a hypothesis, a guess still to be tested.
+
+The grade is about the evidence, not about how sure anyone feels. A fact needs strong evidence for `high`, not confident wording. Some kinds say what exactly the grade covers:
+
+- [Gap](/sdd/reference/entry-kinds/#gap): both sides of the deviation. Low or medium says one side is uncertain, and the text names which.
+- [Insight](/sdd/reference/entry-kinds/#insight): the evidence behind the connection. A lower grade says it needs more cases or a check, and the text names what would firm it up.
+- [Aspiration](/sdd/reference/entry-kinds/#aspiration): how far the direction has proved itself. A new one may start low and rise as the work keeps aligning with it.
+- [Role](/sdd/reference/entry-kinds/#role): may sit below high, because the part a person plays drifts as the project does.
+
+## Participants
+
+The people whose reasoning shaped the entry, and the people who acknowledged its consequences, for example by agreeing to a decision. When the entry is questioned later, the dialogue returns to them. Attending a meeting is not taking part. The agent that drafted the entry is never listed.
+
+Each person appears under the canonical name from their [actor](/sdd/reference/entry-kinds/#actor) entry. Someone without an actor entry yet appears under the name they are known by, and the graph's health check reports that name until their actor entry is recorded. When nobody else took part, the entry lists you alone.
+
+## Topics
+
+Labels that group entries by subject. Topics form a tree: a label is a path, and each `/` steps one level down.
+
+```text
+shop
+├── shop/pre-orders
+│   └── shop/pre-orders/payment
+└── shop/opening-hours
+staff
+└── staff/training
+```
+
+A topic contains every topic below it. An entry labeled `shop/pre-orders/payment` belongs to `shop/pre-orders` and to `shop` as well, so it shows up when you or your agent look at `shop`. Each part of a path holds letters, digits and hyphens, and sdd compares labels without regard to case.
+
+Topics work only when labels are reused. Your agent proposes topics already in use. It adds a new topic only when none fits, and prefers to place it below a related one, the way `shop/pre-orders/payment` sits below `shop/pre-orders`. An [annotation](/sdd/reference/entry-kinds/#annotation) can add topics to the entries it points at.
+
+## Summary
+
+A language model writes the summary when the entry is recorded, in the graph's configured language. Its first sentence says what the entry observes, commits to or records; the rest says how it relates to the entries it links to directly. Your agent compares the summary with the entry and corrects it if it drifted.
+
+Unlike the rest of the entry, the summary can be regenerated or corrected after writing. It tells you whether an entry is worth reading and can miss a condition the text states. Read the entry before relying on it.
+
+## References
+
+Each reference names an earlier entry, a kind that says why this entry points at it, and optionally a short description of the reason in this entry's own words. A reference never changes the status of the entry it points at. Retiring or replacing an entry takes [closes or supersedes](#closes-and-supersedes).
+
+**Direction.** A reference sits on the entry written second, because an entry can only point at entries that already exist. Most kinds point back at earlier context. Two kinds point forward, from an entry to work that follows from it: `surfaces` and `required-by`. One reference connects both ways: reading either entry, you see the other, so no reference back is needed.
+
+**Correcting the agent.** Your agent picks each reference kind from what the entry's text says. Knowing the kinds lets you correct it at playback when a reference says less than it could. The most common case is `related` where a sharper kind fits.
+
+Every entry a reference points at must exist, or sdd refuses to record the entry. An entry in a connected repository is written as `<repo-id>:<entry-id>`. Older entries may carry the kinds `grounds` or `evidence`; both read as `grounded-in`.
+
+### grounded-in
+
+The target is a basis this entry rests on: a standing directive or an aspiration it conforms to, a fact it takes as premise or cites as proof, an insight it reasons from. The kind of the target tells whether the basis is evidence or reasoning.
+
+Its neighbors are `addresses`, where this entry acts on the target instead of reasoning from it, and `builds-on`, where it extends a closed line of work.
+
+Example: plan _Bake all pre-orders in one batch_ → `grounded-in` → fact _The oven takes 40 minutes to heat up_
+
+### builds-on
+
+This entry continues a target that is closed, or takes the next step after finished work. Taking up a follow-up that a done flagged is `builds-on`.
+
+Its neighbors are `refines`, where the target is still active and this entry sharpens it in place, and `addresses`, where this entry carries out the target's commitment.
+
+Example: plan _Open a second pickup counter_ → `builds-on` → done _Opened the first pickup counter_
+
+### refines
+
+This entry sharpens an active target in place: it narrows or clarifies the target's commitments without replacing it. The target and its refinements are completed together, by the entry that closes them all.
+
+Its neighbors are `builds-on`, where the target is closed, and `addresses`, where this entry carries out the target instead of sharpening it.
+
+Example: directive _Every pre-order needs a phone number_ → `refines` → plan _Take pre-orders online_, still active
+
+### addresses
+
+This entry acts on the target. It responds to a gap, a question or an insight, or it carries out a decision's commitment, possibly only part of it, without closing it.
+
+Its neighbors are `grounded-in`, where this entry only reasons from the target, and `required-by`, where the target waits on this entry instead of being carried out by it. A done is never addressed: it records finished work, so nothing is left to act on. An entry pointing at a done uses `builds-on`, `grounded-in` or `surfaced-by`.
+
+Example: plan _Take pre-orders online_ → `addresses` → gap _Regulars wait too long at the counter_
+
+### surfaces and surfaced-by
+
+The work of one entry raised the other: created it or discovered it. Which kind applies depends on which entry is written second.
+
+- `surfaced-by` sits on the entry that was raised, pointing back at the entry whose work raised it.
+- `surfaces` sits on the entry whose work raised the other, pointing forward at it, when the raised entry was written first.
+
+Its neighbors are `grounded-in`, where this entry only reasons from the target and would exist without its work, and `related`, for plain neighboring context. `surfaced-by` matters most when the entry that raised this one is a done, where `addresses` does not apply.
+
+Examples:
+
+- gap _The oven thermostat is unreliable_ → `surfaced-by` → done _Baked the first pre-order batch_
+- done _Baked the first pre-order batch_ → `surfaces` → gap _The oven thermostat is unreliable_, when the gap was recorded first
+
+### depends-on and required-by
+
+One entry's work cannot proceed until another lands or holds. Which kind applies depends on which entry is written second.
+
+- `depends-on` sits on the dependent entry, pointing at its prerequisite.
+- `required-by` sits on the prerequisite, pointing forward at the plan, activity or focus that was waiting for it, when that entry was written first.
+
+Its neighbors are `grounded-in`, where the target is a basis to reason from, not something to wait for, and `addresses`, where this entry does the target's work instead of enabling it.
+
+Examples:
+
+- plan _Take pre-orders online_ → `depends-on` → directive _Take online payments through the card terminal's provider_
+- directive _Take online payments through the card terminal's provider_ → `required-by` → plan _Take pre-orders online_, when the plan was recorded first
+
+### related
+
+A neighbor: a parallel sibling, or context that a decision has to take into account without acting on it. It applies only when no sharper kind fits, and it is never added only to point back at an entry that already points here. When the target is a decision, an entry that carries it out `addresses` it; one that only has to take it into account is `related`.
+
+Example: plan _Offer home delivery_ → `related` → plan _Take pre-orders online_, both running in the same month
+
+## Closes and supersedes
+
+`closes` and `supersedes` list entries by ID, like references, but they change the status of the entries they name.
+
+- `closes` retires the target: it is finished or no longer holds, and this entry says why. A done closes the work it completed. A directive closes a decision that will not be carried out. A fact or insight closes a question it answers. A gap can close an entry that its deviation shows no longer holds.
+- `supersedes` replaces the target with this entry, which keeps the line from the old entry to its successor. The replacement has the same type as the target, signal for signal, decision for decision. It usually has the same kind; superseding a directive with a plan reclassifies it.
+
+sdd refuses three closes, whatever the entry says:
+
+- A question, an actor or an annotation closes nothing, because none of them states a finding.
+- Only a directive may close another decision. A decision of another kind replaces a decision with `supersedes`.
+- A settled directive cannot be closed, only superseded.
+
+Every other close is allowed when the closing entry says why the target no longer holds. The pre-flight check flags a close whose reason is weak but does not block it. An entry that moves work forward without finishing it points at it with a reference and leaves it open. Neither list reaches into a connected repository: an entry retires or replaces entries of its own graph only.
+
+## Status
+
+An entry's status is not written in the entry itself. Later entries set it: their `closes` and `supersedes` lists change the status of the entries they name.
+
+| Status | Meaning |
+| --- | --- |
+| `open` | a signal that nothing has closed or superseded |
+| `active` | a decision that nothing has closed or superseded |
+| `settled` | a directive recorded with intent `settled`, finished when written |
+| `closed-by <id>` | a later entry closed it |
+| `superseded-by <id>` | a later entry replaced it |
+| no status | a done, which records a finished act |
+| `cascade-closed <id>` | a role whose person's actor entry was closed |
+| `cascade-orphan` | a role whose actor name matches no actor entry, which the graph's health check reports |
+
+Superseding wins over closing: an entry both closed and superseded shows as superseded. When the entry that closed or replaced this one was itself replaced later, the status names the replacement.
+
+Searches leave superseded entries out unless you ask for them. On the command line, add `--include-superseded` to `sdd search`.
+
+## Attachments
+
+An entry can carry files: the full record behind a short entry, such as a design write-up, meeting excerpts or research notes. They live in a directory named after the entry, next to its file:
+
+```text
+.sdd/graph/2026/11/04-091530-d-tac-k2m/meeting-notes.md
+```
+
+The entry text links each file, for example `[meeting notes](./04-091530-d-tac-k2m/meeting-notes.md)`. Your agent can open them, and searches cover their text too.
+
+## Kind-specific fields
+
+Some kinds carry fields of their own:
+
+- `intent` on a [directive](/sdd/reference/entry-kinds/#directive): `pending`, `guiding` or `settled`, the directive's posture.
+- `canonical` and `aliases` on an [actor](/sdd/reference/entry-kinds/#actor): the name the person is listed under in participants, and other names they go by.
+- `actor` on a [role](/sdd/reference/entry-kinds/#role): the canonical name of the person the role belongs to.
+- `actors`, `when` and `involvement` on a [focus](/sdd/reference/entry-kinds/#focus): who carries it, the period it covers, and the entries it advances, each with its own people and period where they differ.
+- `index` on a [fact](/sdd/reference/entry-kinds/#fact): a title and a topic under which agents find the fact before anyone asks for it.
+- `topics` on an [annotation](/sdd/reference/entry-kinds/#annotation): the labels it assigns to the entries it points at, or with `members` to some of them.
+- A [procedure](/sdd/reference/entry-kinds/#procedure) carries its workflow definition in its header: `canonical`, `class`, `params`, `state` and `steps`.
+
+One more field can appear on any entry: `preflight: skipped` marks an entry written without the pre-flight check.
