@@ -11,6 +11,10 @@ devbox run docs:build
 
 The build emits the static site to `website/dist/`. The GitHub Pages workflow publishes it at `https://networkteam.github.io/sdd/`.
 
+## Writing pages
+
+Readers work with SDD through their agent. Describe what they see and do in the dialogue, and name a CLI command where the reader runs it, on pages about the CLI or for a step the agent does not cover. Leave out how the CLI renders something when the page is not about the CLI.
+
 ## Entry kind cards
 
 [`src/content/docs/reference/entry-kinds.md`](src/content/docs/reference/entry-kinds.md) has one card per entry kind. A card restates for people what the shipped base facts tell an agent drafting an entry. Cards are written, not generated, and every card element traces to a source:
@@ -51,6 +55,41 @@ Each card is a `KindCard` in `entry-kinds.mdx`: the description is its body, "Ch
 Leave out what only the drafting agent needs: how to word or ground the body, where figures and evidence go, topic and layer craft, and the facts' Mechanics sections. Where a fact and the code disagree, the card states what the code allows, and the disagreement is raised against the fact.
 
 To check for drift, diff the facts since the cards last changed, `git log -p <card-commit>.. -- internal/basefacts/templates/ internal/basefacts/overview.go`, and reread each affected card element against its source above.
+
+## Entry structure page
+
+[`src/content/docs/reference/entry-structure.mdx`](src/content/docs/reference/entry-structure.mdx) explains every part of an entry; for the kind it shows the kind tiles and links to the cards. Like the cards, it is written, not generated, and every section traces to a source:
+
+| Section | Source |
+| --- | --- |
+| Header example | Written fresh, in the field order of `showEnvelope` in `internal/presenters/show.go` |
+| ID and time | `ParseID`, `GenerateIDAt` and `RandomSuffix` in `internal/model/entry.go`, the suffix length in `internal/handlers/handler_new_entry.go`; `ParseEntry` takes the time from the ID |
+| Type and kind | The type overview's opening; the tiles are `KindOverview` with `cardsHref`, fed by `src/components/kinds/kinds.ts` |
+| Layer | The five one-liners of the type overview; the layer remarks in the gap, fact, insight, question, aspiration and focus facts; `processPinnedKinds` in `internal/model/construction.go`. Examples written fresh, as something a person says |
+| Confidence | The values in `TypeConfidence` (`internal/engine/types.go`); the scale in the capture procedure's assemble unit; the confidence remarks in the gap, fact, insight, aspiration and role facts |
+| Participants | The capture procedure's participants lane and the directive `20261106-174926-d-cpt-kx0` |
+| Topics | `internal/model/topic_path.go` for the path rule, case and prefix matching (`HasPrefix`); the capture procedure's topics lane; `EffectiveTopics` in `internal/model/focus.go`. Tree written fresh |
+| Summary | `internal/llmops/summary_templates/`; the capture procedure's verifySummary unit; `sdd summarize` |
+| References | The reference-kind fact (`refkinds.md`), kind by kind, with the pairs `surfaces`/`surfaced-by` and `depends-on`/`required-by` together. Examples written fresh |
+| Closes and supersedes | `validateCloses`, `validateSupersedes` and the cross-repository lifecycle check in `internal/model/graph.go`; the directive `20260820-151100-d-cpt-304`, which sets the three refused closes |
+| Status | `DerivedStatus` in `internal/model/status.go`; the `--include-superseded` flag of `sdd search` |
+| Attachments | The capture procedure's attachments lane; attachment chunks in the search index |
+| Kind-specific fields | The `frontmatter` struct in `internal/model/entry.go`; one line per field, linking the kind's card |
+
+The capture procedure is `internal/baseprocedures/entries/20260703-094500-d-prc-cap.md`; the facts are listed under [Entry kind cards](#entry-kind-cards).
+
+The layer, confidence and topics sections state nothing beyond these sources, which hold no detailed account of those fields yet (`20261201-202524-s-tac-66y`). Where a fact and the code disagree, the page states what the code allows: the type overview's retirement line names one of the three refused closes, and the page follows `validateCloses` and `20260820-151100-d-cpt-304` (recorded as `20261201-204546-s-tac-xn2`).
+
+To check for drift, diff the sources since the page last changed and reread each affected section:
+
+```sh
+git log -p <page-commit>.. -- internal/basefacts/ internal/baseprocedures/entries/20260703-094500-d-prc-cap.md \
+  internal/model/entry.go internal/model/construction.go internal/model/graph.go internal/model/status.go \
+  internal/model/topic_path.go internal/model/focus.go internal/presenters/show.go \
+  internal/llmops/summary_templates/ internal/engine/types.go
+```
+
+Then run `sdd show` on the two directives above to see whether a later entry closed or superseded them.
 
 ## LLM tools compatibility
 

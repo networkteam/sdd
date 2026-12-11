@@ -12,11 +12,20 @@ type IndexedChunk = types.IndexedChunk
 type StoredChunkRef = types.StoredChunkRef
 type StoredEntryRef = types.StoredEntryRef
 type ScoredChunkHit = types.ScoredChunkHit
+type ChunkFilter = types.ChunkFilter
 
 type SearchIndexStore interface {
 	Manifest(context.Context, IndexNamespace) ([]StoredChunkRef, error)
 	Reconcile(context.Context, IndexNamespace, string, []IndexedChunk, []string) error
 	Nearest(context.Context, []IndexNamespace, []float32, int) ([]ScoredChunkHit, error)
+}
+
+// SearchIndexFilteredStore is an optional capability a SearchIndexStore
+// implements so the application can push candidate entry IDs into the index
+// query instead of over-fetching and discarding filtered-out chunks. Hits
+// follow Nearest's ordering, publication visibility, and immutability rules.
+type SearchIndexFilteredStore interface {
+	NearestFiltered(context.Context, []IndexNamespace, []float32, ChunkFilter, int) ([]ScoredChunkHit, error)
 }
 
 // SearchIndexEntryManifest is an optional capability a persistent store

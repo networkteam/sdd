@@ -3,7 +3,9 @@ package application
 import (
 	"context"
 	"fmt"
+	"maps"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 
@@ -43,41 +45,74 @@ func (r *ProjectRuntime) vectorSearch(ctx context.Context, snapshot *Snapshot, a
 		}
 	}
 
-	embedded, err := r.options.Embedder.Embed(ctx, embed.Request{Purpose: embed.PurposeQuery, Texts: []string{request.Phrase}})
-	if err != nil {
-		return nil, err
-	}
-	if len(embedded.Vectors) != 1 || len(embedded.Vectors[0]) == 0 {
-		return nil, fmt.Errorf("sdd: embedder returned an invalid query vector")
-	}
-
+	candidates := candidateSet(snapshot.graph, request, r.options.ExcludeEmbeddedFromIndex)
+	candidateCount := len(candidates)
 	limit := request.EffectiveLimit()
-	// Oversample chunks so the per-entry roll-up still fills top-N after
-	// read-time filtering — a single large entry can own many chunks.
-	chunkLimit := limit * 10
-	if chunkLimit < 50 {
-		chunkLimit = 50
-	}
-	hits, err := r.options.SearchIndex.Nearest(ctx, []IndexNamespace{namespace}, embedded.Vectors[0], chunkLimit)
-	if err != nil {
-		return nil, err
-	}
-
-	if request.SyncMode == query.SearchSyncNone {
-		candidates := candidateSet(snapshot.graph, request, r.options.ExcludeEmbeddedFromIndex)
-		var entries []*model.Entry
-		for _, hit := range hits {
-			if entry, ok := candidates[hit.EntryID]; ok && hit.EntryHash != "" {
-				entries = append(entries, entry)
-				delete(candidates, hit.EntryID)
-			}
-		}
-		hashes, err = r.currentEntryHashes(ctx, entries, attachments)
+	var vector *query.SearchResult
+	if candidateCount == 0 {
+		vector = &query.SearchResult{Mode: query.SearchModeVector}
+	} else {
+		embedded, err := r.options.Embedder.Embed(ctx, embed.Request{Purpose: embed.PurposeQuery, Texts: []string{request.Phrase}})
 		if err != nil {
 			return nil, err
 		}
+		if len(embedded.Vectors) != 1 || len(embedded.Vectors[0]) == 0 {
+			return nil, fmt.Errorf("sdd: embedder returned an invalid query vector")
+		}
+
+		targetLimit := min(limit, candidateCount)
+		filteredStore, hasFiltered := r.options.SearchIndex.(SearchIndexFilteredStore)
+		var entryIDs []string
+		useFiltered := hasFiltered && !request.Filter.IsZero()
+		if useFiltered {
+			entryIDs = make([]string, 0, candidateCount)
+			for id := range candidates {
+				entryIDs = append(entryIDs, id)
+			}
+			slices.Sort(entryIDs)
+		}
+		// Filters drop hits after the index's cut when the store cannot filter
+		// itself, so the chunk count widens until the ranking is final (see
+		// model.VectorRankingFinal).
+		asked := model.VectorChunkLimit(targetLimit, !request.Filter.IsZero() && !useFiltered)
+		if hashes == nil {
+			hashes = map[string]string{}
+		}
+		for {
+			var hits []ScoredChunkHit
+			if useFiltered {
+				hits, err = filteredStore.NearestFiltered(ctx, []IndexNamespace{namespace}, embedded.Vectors[0], ChunkFilter{EntryIDs: entryIDs}, asked)
+			} else {
+				hits, err = r.options.SearchIndex.Nearest(ctx, []IndexNamespace{namespace}, embedded.Vectors[0], asked)
+			}
+			if err != nil {
+				return nil, err
+			}
+			if request.SyncMode == query.SearchSyncNone {
+				var entries []*model.Entry
+				for _, hit := range hits {
+					if entry, ok := candidates[hit.EntryID]; ok && hit.EntryHash != "" {
+						entries = append(entries, entry)
+						delete(candidates, hit.EntryID)
+					}
+				}
+				added, err := r.currentEntryHashes(ctx, entries, attachments)
+				if err != nil {
+					return nil, err
+				}
+				maps.Copy(hashes, added)
+			}
+			vector = r.vectorResult(snapshot.graph, request, hits, hashes)
+			scores := make([]float32, len(vector.Entries))
+			for i, e := range vector.Entries {
+				scores[i] = e.Score
+			}
+			if model.VectorRankingFinal(scores, targetLimit, asked, len(hits), model.VectorScoreBound(lowestHitScore(hits), minStatusMultiplier, 1)) {
+				break
+			}
+			asked *= 2
+		}
 	}
-	vector := r.vectorResult(snapshot.graph, request, hits, hashes)
 	if len(request.Terms) == 0 {
 		return vector, nil
 	}
@@ -85,7 +120,7 @@ func (r *ProjectRuntime) vectorSearch(ctx context.Context, snapshot *Snapshot, a
 	if err != nil {
 		return nil, err
 	}
-	return hybridResult(text, vector, limit), nil
+	return hybridResult(text, vector, limit, request.EffectiveMaxCitations()), nil
 }
 
 // similarTitles returns the titles of the titled entries nearest entry's body,
@@ -146,7 +181,7 @@ func (r *ProjectRuntime) vectorResult(graph *model.Graph, request query.SearchQu
 		score := float32(hit.Score) * publicStatusMultiplier(graph.DerivedStatus(entry).Kind)
 		row := byEntry[entry.ID]
 		if row == nil {
-			row = &query.SearchEntry{Entry: entry, Score: score}
+			row = &query.SearchEntry{Entry: entry, Owner: graph, Score: score}
 			byEntry[entry.ID] = row
 		}
 		if score > row.Score {
@@ -236,7 +271,7 @@ func findTextForHybrid(ctx context.Context, graph *model.Graph, request query.Se
 	})
 }
 
-func hybridResult(text, vector *query.SearchResult, limit int) *query.SearchResult {
+func hybridResult(text, vector *query.SearchResult, limit, maxCitations int) *query.SearchResult {
 	rows := map[string]*query.SearchEntry{}
 	for _, source := range []struct {
 		result *query.SearchResult
@@ -247,6 +282,7 @@ func hybridResult(text, vector *query.SearchResult, limit int) *query.SearchResu
 			if row == nil {
 				copy := entry
 				copy.Score = 0
+				copy.Citations = nil
 				row = &copy
 				rows[entry.Entry.ID] = row
 			}
@@ -256,6 +292,7 @@ func hybridResult(text, vector *query.SearchResult, limit int) *query.SearchResu
 	}
 	result := &query.SearchResult{Mode: query.SearchModeHybrid}
 	for _, row := range rows {
+		row.Citations = distinctCitations(row.Citations, maxCitations)
 		result.Entries = append(result.Entries, *row)
 	}
 	sort.Slice(result.Entries, func(i, j int) bool { return result.Entries[i].Score > result.Entries[j].Score })
@@ -263,6 +300,29 @@ func hybridResult(text, vector *query.SearchResult, limit int) *query.SearchResu
 		result.Entries = result.Entries[:limit]
 	}
 	return result
+}
+
+// distinctCitations keeps the first max citations, dropping one that cites
+// the same chunk as an earlier one: both modes can cite it.
+func distinctCitations(citations []query.Citation, max int) []query.Citation {
+	type key struct {
+		breadcrumb, snippet, attachment string
+		summary, isAttachment           bool
+	}
+	seen := map[key]bool{}
+	var out []query.Citation
+	for _, c := range citations {
+		if len(out) == max {
+			break
+		}
+		k := key{strings.Join(c.Breadcrumb, "\x00"), c.Snippet, c.SourceAttachmentPath, c.IsSummary, c.IsAttachment}
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, c)
+	}
+	return out
 }
 
 func publicStatusMultiplier(kind model.StatusKind) float32 {
@@ -282,4 +342,19 @@ func publicSnippet(body string) string {
 		return body[:177] + "..."
 	}
 	return body
+}
+
+// minStatusMultiplier is the smallest factor publicStatusMultiplier applies;
+// the largest is 1.
+const minStatusMultiplier = 0.25
+
+func lowestHitScore(hits []ScoredChunkHit) float32 {
+	if len(hits) == 0 {
+		return 0
+	}
+	low := float32(hits[0].Score)
+	for _, h := range hits[1:] {
+		low = min(low, float32(h.Score))
+	}
+	return low
 }

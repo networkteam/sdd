@@ -3,6 +3,8 @@ package application_test
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -95,6 +97,16 @@ func TestWritingGuideCheckRunsWithoutTheNearestTitlesWhenTheSearchFails(t *testi
 		}},
 		SearchIndex: localadapter.NewMemorySearchIndexStore(),
 	})
+	// A titled entry gives the nearest-titles search a candidate, so it reaches
+	// the embedder.
+	dir := filepath.Join(f.graphDir, "2026", "01")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	titled := "---\ntype: signal\nkind: gap\nlayer: tactical\ntitle: An earlier titled gap\n---\n\nAn earlier gap.\n"
+	if err := os.WriteFile(filepath.Join(dir, "01-100000-s-tac-ttl.md"), []byte(titled), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	result, err := f.app.WritingGuideCheck(t.Context(), f.identity, "example", sdd.EntryDraft{Kind: "gap", Layer: "tactical", Body: "# " + capturedTitle + "\n\nA gap the guide reads."})
 	if err != nil {
 		t.Fatalf("a failed search should not fail the writing guide: %v", err)

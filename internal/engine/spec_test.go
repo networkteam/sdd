@@ -295,6 +295,30 @@ framing:
 	}
 }
 
+// TestParseSpec_LegacyCapSurvivesReparse covers folding the legacy
+// args.maxBytes spelling into the cap without changing the entry, so a second
+// load of the same entry keeps the cap.
+func TestParseSpec_LegacyCapSurvivesReparse(t *testing.T) {
+	entry := specFixture(t, `class: shell
+framing:
+    - {fn: viewLayout, args: {layout: 'focus:brief', maxBytes: 2500}}
+`+minimalSteps+`state:
+    note: {type: text, desc: x}
+`, "")
+	for i := range 2 {
+		spec, err := ParseSpec(entry)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := spec.Framing[0].Cap.MaxBytes; got != 2500 {
+			t.Fatalf("parse %d: cap = %d, want 2500", i+1, got)
+		}
+		if _, ok := spec.Framing[0].Args["maxBytes"]; ok {
+			t.Fatalf("parse %d: legacy maxBytes still reaches the query args", i+1)
+		}
+	}
+}
+
 // TestParseSpec_FramingRejectedOnMove pins the fail-loud rule: framing declared
 // on a non-shell procedure fails spec load rather than parsing clean and being
 // silently inert.

@@ -142,7 +142,7 @@ func TestInit_RendersMultipleAgents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(codexSkill), "compatibility: Designed for OpenAI Codex") {
+	if !strings.Contains(string(codexSkill), "compatibility: Designed for Agent Skills compatible coding agents") {
 		t.Error("Codex render missing the compatibility field")
 	}
 	claudeSkill, err := os.ReadFile(filepath.Join(tmp, ".claude/skills/sdd/SKILL.md"))
@@ -1378,5 +1378,183 @@ func TestInit_DefaultBranchUpgrade(t *testing.T) {
 	}
 	if cfg.DefaultBranch != "main" {
 		t.Fatalf("recorded default_branch overwritten with %q", cfg.DefaultBranch)
+	}
+}
+
+type pathCapturingCommitter struct {
+	calls [][]string
+}
+
+func (c *pathCapturingCommitter) Commit(_ string, paths ...string) error {
+	c.calls = append(c.calls, append([]string(nil), paths...))
+	return nil
+}
+
+func TestInit_AntigravityProjectScopeAndCLIAllow(t *testing.T) {
+	repo := t.TempDir()
+	home := t.TempDir()
+	committer := &pathCapturingCommitter{}
+	h := handlers.New(handlers.Options{
+		Reader:    finders.New(finders.Options{}),
+		Committer: committer,
+	})
+
+	settingsPath := filepath.Join(home, ".gemini", "antigravity-cli", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(settingsPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settingsPath, []byte(`{"trustedWorkspaces":["/some/repo"]}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var registered []string
+	if err := h.Init(context.Background(), &command.InitCmd{
+		RepoRoot:      repo,
+		UserHome:      home,
+		BinaryVersion: "v0.2.0",
+		Targets:       []model.AgentTarget{model.AgentAntigravity},
+		Scope:         model.ScopeProject,
+		OnMCPRegistered: func(target model.AgentTarget, path string) {
+			registered = append(registered, string(target)+":"+path)
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(filepath.Join(repo, ".agents/skills/sdd/SKILL.md")); err != nil {
+		t.Fatalf("antigravity skill missing: %v", err)
+	}
+	pluginJSON := string(readFile(t, filepath.Join(repo, ".agents/plugins/sdd/plugin.json")))
+	if !strings.Contains(pluginJSON, `"name": "sdd"`) || !strings.Contains(pluginJSON, `"version": "1.0.0"`) {
+		t.Errorf("unexpected plugin.json:\n%s", pluginJSON)
+	}
+	mcpJSON := string(readFile(t, filepath.Join(repo, ".agents/plugins/sdd/mcp_config.json")))
+	if !strings.Contains(mcpJSON, `"command": "sdd"`) || !strings.Contains(mcpJSON, `"serve"`) {
+		t.Errorf("unexpected mcp_config.json:\n%s", mcpJSON)
+	}
+	settingsJSON := string(readFile(t, settingsPath))
+	if !strings.Contains(settingsJSON, `"mcp(sdd_sdd/*)"`) || !strings.Contains(settingsJSON, `"/some/repo"`) {
+		t.Errorf("unexpected antigravity settings.json:\n%s", settingsJSON)
+	}
+	if len(registered) != 3 {
+		t.Errorf("expected 3 MCP registration callbacks, got %v", registered)
+	}
+
+	// Home-dir settings file must stay out of git commits, while repo plugin files are committed.
+	if len(committer.calls) != 1 {
+		t.Fatalf("expected 1 commit, got %d", len(committer.calls))
+	}
+	committed := committer.calls[0]
+	if slices.Contains(committed, settingsPath) {
+		t.Errorf("home-dir settings.json must not be committed: %v", committed)
+	}
+	for _, rel := range []string{".agents/plugins/sdd/plugin.json", ".agents/plugins/sdd/mcp_config.json"} {
+		abs := filepath.Join(repo, rel)
+		if !slices.Contains(committed, abs) {
+			t.Errorf("expected %s to be committed, got %v", abs, committed)
+		}
+	}
+
+	// Repeat init is a no-op.
+	if err := h.Init(context.Background(), &command.InitCmd{
+		RepoRoot:      repo,
+		UserHome:      home,
+		BinaryVersion: "v0.2.0",
+		Scope:         model.ScopeProject,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(committer.calls) != 1 {
+		t.Errorf("idempotent re-init should not create another commit, got %d", len(committer.calls))
+	}
+}
+
+func TestInit_SharedAgentsDir_InstallDedupeAndDropPrune(t *testing.T) {
+	repo := t.TempDir()
+	home := t.TempDir()
+	h := handlers.New(handlers.Options{Reader: finders.New(finders.Options{})})
+
+	// Fresh init with claude, codex, antigravity installs .agents/skills/ once.
+	var installDirs []string
+	if err := h.Init(context.Background(), &command.InitCmd{
+		RepoRoot:      repo,
+		UserHome:      home,
+		BinaryVersion: "v0.2.0",
+		Targets:       []model.AgentTarget{model.AgentClaude, model.AgentCodex, model.AgentAntigravity},
+		Scope:         model.ScopeProject,
+		OnSkillsInstalled: func(r command.SkillInstallResult) {
+			installDirs = append(installDirs, r.InstallDir)
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(installDirs) != 2 {
+		t.Fatalf("expected 2 distinct skill install passes (.claude/skills, .agents/skills), got %v", installDirs)
+	}
+
+	sharedSkill := filepath.Join(repo, ".agents/skills/sdd/SKILL.md")
+
+	// Drop codex while antigravity remains: .agents/skills/ must stay intact.
+	var pruned []command.AgentPruneResult
+	if err := h.Init(context.Background(), &command.InitCmd{
+		RepoRoot:            repo,
+		UserHome:            home,
+		BinaryVersion:       "v0.2.0",
+		Targets:             []model.AgentTarget{model.AgentClaude, model.AgentAntigravity},
+		Scope:               model.ScopeProject,
+		OnAgentSkillsPruned: func(r command.AgentPruneResult) { pruned = append(pruned, r) },
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(pruned) != 0 {
+		t.Errorf("dropping codex while antigravity stays must not prune shared dir, got %+v", pruned)
+	}
+	if _, err := os.Stat(sharedSkill); err != nil {
+		t.Fatalf("shared skill deleted while antigravity still active: %v", err)
+	}
+
+	// Now drop antigravity too (down to claude alone): .agents/skills/ is pruned.
+	if err := h.Init(context.Background(), &command.InitCmd{
+		RepoRoot:            repo,
+		UserHome:            home,
+		BinaryVersion:       "v0.2.0",
+		Targets:             []model.AgentTarget{model.AgentClaude},
+		Scope:               model.ScopeProject,
+		OnAgentSkillsPruned: func(r command.AgentPruneResult) { pruned = append(pruned, r) },
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(pruned) != 1 {
+		t.Fatalf("expected 1 prune pass when last .agents/skills owner drops, got %+v", pruned)
+	}
+	if _, err := os.Stat(sharedSkill); !os.IsNotExist(err) {
+		t.Errorf("shared skill should be pruned when neither codex nor antigravity remains (stat err=%v)", err)
+	}
+}
+
+func TestInit_AntigravityUserScope(t *testing.T) {
+	repo := t.TempDir()
+	home := t.TempDir()
+	h := handlers.New(handlers.Options{Reader: finders.New(finders.Options{})})
+
+	if err := h.Init(context.Background(), &command.InitCmd{
+		RepoRoot:      repo,
+		UserHome:      home,
+		BinaryVersion: "v0.2.0",
+		Targets:       []model.AgentTarget{model.AgentAntigravity},
+		Scope:         model.ScopeUser,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".gemini/config/skills/sdd/SKILL.md")); err != nil {
+		t.Fatalf("antigravity user-scope skill missing: %v", err)
+	}
+	for _, absent := range []string{
+		filepath.Join(repo, ".agents/plugins/sdd/plugin.json"),
+		filepath.Join(home, ".gemini/antigravity-cli/settings.json"),
+	} {
+		if _, err := os.Stat(absent); !os.IsNotExist(err) {
+			t.Errorf("user-scope init should not write %s (stat err=%v)", absent, err)
+		}
 	}
 }

@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"bytes"
 	"fmt"
 	"maps"
 	"regexp"
@@ -10,10 +9,9 @@ import (
 	"strings"
 	"text/template"
 
-	"gopkg.in/yaml.v3"
-
 	"github.com/networkteam/sdd/internal/model"
 	"github.com/networkteam/sdd/internal/serveview"
+	"github.com/networkteam/sdd/pkg/application/types"
 )
 
 // Spec is the typed, validated form of a procedure entry's state machine —
@@ -83,9 +81,9 @@ type VarDecl struct {
 type ChooserKind string
 
 const (
-	ChooserGate  ChooserKind = "gate"
-	ChooserAgent ChooserKind = "agent"
-	ChooserUser  ChooserKind = "user"
+	ChooserGate  = ChooserKind(types.ChooserGate)
+	ChooserAgent = ChooserKind(types.ChooserAgent)
+	ChooserUser  = ChooserKind(types.ChooserUser)
 )
 
 // CollectField names a state field a report may write at a step; Optional
@@ -207,32 +205,16 @@ func IsEndTarget(to string) bool {
 	return to == EndCompleted || to == EndAbandoned
 }
 
-// --- YAML intermediate shapes -------------------------------------------
-
-type varDeclYAML struct {
-	Type     string `yaml:"type"`
-	Optional bool   `yaml:"optional"`
-	Desc     string `yaml:"desc"`
-	Default  any    `yaml:"default"`
-	PatchOf  string `yaml:"patchOf"`
-}
-
-type injectYAML struct {
-	Id       string         `yaml:"id"`
-	Fn       string         `yaml:"fn"`
-	Args     map[string]any `yaml:"args"`
-	MaxBytes int            `yaml:"maxBytes"`
-	MaxItems int            `yaml:"maxItems"`
-}
-
-// toCall lifts the YAML shape into an InjectCall, folding the legacy
+// injectCall lifts a stored inject into an InjectCall, folding the legacy
 // args.maxBytes spelling into the typed cap so graph-resident specs written
 // before the promotion keep their declared bound.
-func (iy injectYAML) toCall() InjectCall {
-	call := InjectCall{Id: iy.Id, Fn: iy.Fn, Args: iy.Args, Cap: serveview.Cap{MaxBytes: iy.MaxBytes, MaxItems: iy.MaxItems}}
+func injectCall(iy types.ProcedureInject) InjectCall {
+	call := InjectCall{Id: iy.ID, Fn: iy.Fn, Args: iy.Args, Cap: serveview.Cap{MaxBytes: iy.MaxBytes, MaxItems: iy.MaxItems}}
 	if call.Cap.MaxBytes == 0 && call.Args != nil {
 		if n, ok := intArg(call.Args["maxBytes"]); ok && n > 0 {
 			call.Cap.MaxBytes = n
+			// Args belongs to the graph's entry; fold on a copy.
+			call.Args = maps.Clone(call.Args)
 			delete(call.Args, "maxBytes")
 		}
 	}
@@ -249,55 +231,6 @@ func intArg(v any) (int, bool) {
 		return int(t), true
 	}
 	return 0, false
-}
-
-type optionYAML struct {
-	Choice   string        `yaml:"choice"`
-	Call     string        `yaml:"call"`
-	Collect  []string      `yaml:"collect"`
-	To       string        `yaml:"to"`
-	Dispatch *dispatchYAML `yaml:"dispatch"`
-}
-
-type dispatchYAML struct {
-	Procedure string            `yaml:"procedure"`
-	Seed      map[string]string `yaml:"seed"`
-}
-
-type transitionYAML struct {
-	When      string `yaml:"when"`
-	Otherwise string `yaml:"otherwise"`
-	To        string `yaml:"to"`
-}
-
-type stepYAML struct {
-	ID          string           `yaml:"id"`
-	Collect     []string         `yaml:"collect"`
-	Inject      []injectYAML     `yaml:"inject"`
-	Render      string           `yaml:"render"`
-	Chooser     string           `yaml:"chooser"`
-	Options     []optionYAML     `yaml:"options"`
-	Guard       string           `yaml:"guard"`
-	Op          string           `yaml:"op"`
-	Transitions []transitionYAML `yaml:"transitions"`
-	Goal        string           `yaml:"goal"`
-	ServeDelta  []string         `yaml:"serveDelta"`
-}
-
-// decodeStrict re-encodes a retained YAML node and decodes it with unknown
-// fields rejected, so a typo'd step key fails spec load instead of being
-// silently dropped.
-func decodeStrict(node *yaml.Node, out any) error {
-	if node.IsZero() {
-		return nil
-	}
-	raw, err := yaml.Marshal(node)
-	if err != nil {
-		return err
-	}
-	dec := yaml.NewDecoder(bytes.NewReader(raw))
-	dec.KnownFields(true)
-	return dec.Decode(out)
 }
 
 // ParseSpec parses a procedure entry into a typed Spec: variable
@@ -342,36 +275,24 @@ func ParseSpec(entry *model.Entry) (*Spec, error) {
 		addProblem("class: unknown class %q (move, shell, or task)", entry.Class)
 	}
 
-	raw := entry.ProcedureSpec
-	if raw == nil {
+	stored := entry.ProcedureSpec
+	if stored == nil {
+		if problem := entry.ProcedureSpecProblem(); problem != "" {
+			return nil, fmt.Errorf("procedure %s: %s", entry.Canonical, problem)
+		}
 		return nil, fmt.Errorf("procedure %s (%s): no params/state/steps frontmatter — nothing to execute", entry.Canonical, entry.ID)
 	}
-	if raw.ServeBudget < 0 {
-		addProblem("serveBudget: must be non-negative, got %d", raw.ServeBudget)
+	if stored.ServeBudget < 0 {
+		addProblem("serveBudget: must be non-negative, got %d", stored.ServeBudget)
 	}
-	spec.ServeBudget = raw.ServeBudget
+	spec.ServeBudget = stored.ServeBudget
 
-	var paramsYAML, stateYAML map[string]varDeclYAML
-	if err := decodeStrict(&raw.Params, &paramsYAML); err != nil {
-		return nil, fmt.Errorf("procedure %s: params: %w", entry.Canonical, err)
-	}
-	if err := decodeStrict(&raw.State, &stateYAML); err != nil {
-		return nil, fmt.Errorf("procedure %s: state: %w", entry.Canonical, err)
-	}
-	var stepsYAML []stepYAML
-	if err := decodeStrict(&raw.Steps, &stepsYAML); err != nil {
-		return nil, fmt.Errorf("procedure %s: steps: %w", entry.Canonical, err)
-	}
-	var framingYAML []injectYAML
-	if err := decodeStrict(&raw.Framing, &framingYAML); err != nil {
-		return nil, fmt.Errorf("procedure %s: framing: %w", entry.Canonical, err)
-	}
-	for i, iy := range framingYAML {
+	for i, iy := range stored.Framing {
 		if iy.Fn == "" {
 			addProblem("framing[%d]: missing fn", i)
 			continue
 		}
-		call := iy.toCall()
+		call := injectCall(iy)
 		if call.Id != "" && !isValidFuncName(call.Id) {
 			addProblem("framing[%d]: invalid id %q (identifiers only)", i, call.Id)
 			continue
@@ -386,7 +307,7 @@ func ParseSpec(entry *model.Entry) (*Spec, error) {
 		addProblem("framing: declared on a %s procedure — framing lanes are a session-shell concern, ignored anywhere else", spec.Class)
 	}
 
-	for name, d := range paramsYAML {
+	for name, d := range stored.Params {
 		// default applies only to state (applyStateDefaults iterates State); a
 		// default on a param would validate but never be applied — reject it
 		// loudly rather than let it look effective.
@@ -401,7 +322,7 @@ func ParseSpec(entry *model.Entry) (*Spec, error) {
 		}
 		spec.Params[name] = decl
 	}
-	for name, d := range stateYAML {
+	for name, d := range stored.State {
 		if _, dup := spec.Params[name]; dup {
 			addProblem("state.%s: collides with a param of the same name", name)
 			continue
@@ -432,11 +353,11 @@ func ParseSpec(entry *model.Entry) (*Spec, error) {
 		}
 	}
 
-	if len(stepsYAML) == 0 {
+	if len(stored.Steps) == 0 {
 		addProblem("steps: a procedure needs at least one step")
 	}
 
-	for i, sy := range stepsYAML {
+	for i, sy := range stored.Steps {
 		step, stepProblems := parseStep(sy, i)
 		problems = append(problems, stepProblems...)
 		if step == nil {
@@ -534,7 +455,7 @@ func ParseSpec(entry *model.Entry) (*Spec, error) {
 	return spec, nil
 }
 
-func parseVarDecl(name string, d varDeclYAML) (VarDecl, error) {
+func parseVarDecl(name string, d types.ProcedureVar) (VarDecl, error) {
 	if !isValidFuncName(name) {
 		return VarDecl{}, fmt.Errorf("invalid variable name (identifiers only)")
 	}
@@ -553,7 +474,7 @@ func parseVarDecl(name string, d varDeclYAML) (VarDecl, error) {
 	return decl, nil
 }
 
-func parseStep(sy stepYAML, index int) (*Step, []string) {
+func parseStep(sy types.ProcedureStep, index int) (*Step, []string) {
 	var problems []string
 	addProblem := func(format string, args ...any) {
 		problems = append(problems, fmt.Sprintf(format, args...))
@@ -573,11 +494,11 @@ func parseStep(sy stepYAML, index int) (*Step, []string) {
 		ServeDelta: sy.ServeDelta,
 	}
 
-	switch sy.Chooser {
-	case "", string(ChooserGate):
-	case string(ChooserAgent):
+	switch ChooserKind(sy.Chooser) {
+	case "", ChooserGate:
+	case ChooserAgent:
 		step.Chooser = ChooserAgent
-	case string(ChooserUser):
+	case ChooserUser:
 		step.Chooser = ChooserUser
 	default:
 		addProblem("%s: unknown chooser %q (gate, agent, or user)", prefix, sy.Chooser)
@@ -597,7 +518,7 @@ func parseStep(sy stepYAML, index int) (*Step, []string) {
 			addProblem("%s: inject[%d]: missing fn", prefix, j)
 			continue
 		}
-		call := iy.toCall()
+		call := injectCall(iy)
 		if call.Id != "" && !isValidFuncName(call.Id) {
 			addProblem("%s: inject[%d]: invalid id %q (identifiers only)", prefix, j, call.Id)
 			continue

@@ -30,6 +30,7 @@ export default defineConfig({
         {
           label: "Reference",
           items: [
+            { slug: "reference/entry-structure" },
             { slug: "reference/entry-kinds" },
             { slug: "reference/configuration" },
           ],

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 
@@ -103,7 +102,7 @@ func (f *SearchFinder) Search(ctx context.Context, q query.SearchQuery) (*query.
 // alternation as one --term value (e.g. --term "(X|Y)"). This finder
 // does not implement a separate OR flag.
 func (f *SearchFinder) textSearch(q query.SearchQuery) (*query.SearchResult, error) {
-	regexes, err := compileTerms(q.Terms)
+	regexes, err := model.CompileSearchTerms(q.Terms)
 	if err != nil {
 		return nil, err
 	}
@@ -192,6 +191,7 @@ func (f *SearchFinder) textSearch(q query.SearchQuery) (*query.SearchResult, err
 			}}
 		}
 		out.Entries = append(out.Entries, query.SearchEntry{
+			Owner:     f.graph,
 			Entry:     e.s.entry,
 			Score:     e.adjusted,
 			Citations: citations,
@@ -258,39 +258,26 @@ func (f *SearchFinder) EmbedPhrase(ctx context.Context, q query.SearchQuery) (qu
 }
 
 // runVector is the shared core for vector and hybrid: produces ranked
-// SearchEntry values from the index. Oversamples by a factor of 4×limit
-// at the chunk level so post-hoc filtering still leaves enough seeds.
+// SearchEntry values from the index.
 func (f *SearchFinder) runVector(ctx context.Context, q query.SearchQuery) ([]query.SearchEntry, error) {
+	if q.Phrase == "" && q.PhraseVector == nil {
+		return nil, errors.New("vector search requires a non-empty --query phrase")
+	}
+	candidates := f.candidates(q)
+	if len(candidates) == 0 {
+		return nil, nil
+	}
 	q, err := f.EmbedPhrase(ctx, q)
 	if err != nil {
 		return nil, err
 	}
 
 	limit := q.EffectiveLimit()
-	// Oversample chunks so the per-entry roll-up still has enough
-	// distinct entries to fill top-N. A large entry can contribute many
-	// chunks to the chunk-level top-K — observed during the first
-	// real-corpus eval, where d-tac-lqr alone owns 24 chunks (its body +
-	// design.md attachment) and dominated the top-20 hits, collapsing
-	// the entry-rollup to just 1-2 unique entries. 10× the limit (with
-	// a floor of 50) keeps the pool diverse without making the chromem
-	// scan meaningfully more expensive — flat scan is O(N), not
-	// O(K·log N).
-	chunkLimit := limit * 10
-	if chunkLimit < 50 {
-		chunkLimit = 50
-	}
-	indexHits, err := f.indexStore.Query(ctx, q.PhraseVector, chunkLimit)
-	if err != nil {
-		return nil, fmt.Errorf("vector query: %w", err)
-	}
-
-	candidates := f.candidates(q)
+	targetLimit := min(limit, len(candidates))
 	candidateSet := make(map[string]*model.Entry, len(candidates))
 	for _, e := range candidates {
 		candidateSet[e.ID] = e
 	}
-
 	// Read-time stale-version filtering: the shared store accumulates a
 	// version per entry state, so a hit is valid only when its version equals
 	// the entry's current state hash. A new row carries entry_hash metadata; a
@@ -299,6 +286,35 @@ func (f *SearchFinder) runVector(ctx context.Context, q query.SearchQuery) ([]qu
 	// indexer does) and cached.
 	freshness := f.newVersionFreshness()
 
+	// A large entry can own many chunks (d-tac-lqr owns 24), and filters drop
+	// hits after the index's cut, so the chunk count widens until the ranking
+	// is final (see model.VectorRankingFinal).
+	asked := model.VectorChunkLimit(targetLimit, !q.Filter.IsZero() || q.Titled || len(q.Exclude) > 0)
+	for {
+		indexHits, err := f.indexStore.Query(ctx, q.PhraseVector, asked)
+		if err != nil {
+			return nil, fmt.Errorf("vector query: %w", err)
+		}
+		out, err := f.rollUpVector(ctx, q, indexHits, candidateSet, freshness)
+		if err != nil {
+			return nil, err
+		}
+		scores := make([]float32, len(out))
+		for i, e := range out {
+			scores[i] = e.Score
+		}
+		if model.VectorRankingFinal(scores, targetLimit, asked, len(indexHits), model.VectorScoreBound(lowestScore(indexHits), minVectorFactor, maxVectorFactor)) {
+			if len(out) > limit {
+				out = out[:limit]
+			}
+			return out, nil
+		}
+		asked *= 2
+	}
+}
+
+// rollUpVector groups chunk hits per candidate entry and ranks the entries.
+func (f *SearchFinder) rollUpVector(ctx context.Context, q query.SearchQuery, indexHits []index.Hit, candidateSet map[string]*model.Entry, freshness *versionFreshness) ([]query.SearchEntry, error) {
 	// Collect all chunk hits per entry so the rollup can keep the
 	// strongest few rather than just the single best. An entry that
 	// matches on multiple dimensions (a long plan whose summary,
@@ -330,6 +346,7 @@ func (f *SearchFinder) runVector(ctx context.Context, q query.SearchQuery) ([]qu
 
 		citations := selectCitations(hits, topChunkScore, statusMult, q.EffectiveMaxCitations())
 		out = append(out, query.SearchEntry{
+			Owner:     f.graph,
 			Entry:     candidateSet[entryID],
 			Score:     entryScore,
 			Citations: citations,
@@ -348,10 +365,25 @@ func (f *SearchFinder) runVector(ctx context.Context, q query.SearchQuery) ([]qu
 		}
 		return out[i].Entry.ID < out[j].Entry.ID
 	})
-	if len(out) > limit {
-		out = out[:limit]
-	}
 	return out, nil
+}
+
+// minVectorFactor and maxVectorFactor bound the factor adjustVectorScore and
+// statusMultiplier together apply to a raw chunk score.
+const (
+	minVectorFactor = 0.6 * 0.6
+	maxVectorFactor = 1.1
+)
+
+func lowestScore(hits []index.Hit) float32 {
+	if len(hits) == 0 {
+		return 0
+	}
+	low := hits[0].Score
+	for _, h := range hits[1:] {
+		low = min(low, h.Score)
+	}
+	return low
 }
 
 // candidates applies the graph filter, the Titled and Exclude gates and the
@@ -428,27 +460,6 @@ func (v *versionFreshness) fresh(ctx context.Context, entry *model.Entry, hit in
 		v.current[entry.ID] = h
 	}
 	return version == cur, nil
-}
-
-// compileTerms compiles each --term into a case-insensitive regex.
-// Empty terms are rejected so a stray --term "" doesn't degrade to
-// match-all.
-func compileTerms(terms []string) ([]*regexp.Regexp, error) {
-	out := make([]*regexp.Regexp, 0, len(terms))
-	for _, t := range terms {
-		t = strings.TrimSpace(t)
-		if t == "" {
-			continue
-		}
-		// Wrap with case-insensitivity so token lookups are forgiving.
-		// Users opt-out by including (?-i) in the regex itself.
-		re, err := regexp.Compile("(?i)" + t)
-		if err != nil {
-			return nil, fmt.Errorf("compiling --term %q: %w", t, err)
-		}
-		out = append(out, re)
-	}
-	return out, nil
 }
 
 // searchableText concatenates the entry's title, summary, body, and
@@ -714,6 +725,7 @@ func rrfFuse(textRes, vecRes *query.SearchResult, limit int) *query.SearchResult
 	const k = 60
 	type fused struct {
 		entry     *model.Entry
+		owner     *model.Graph
 		score     float32
 		citations []query.Citation
 		// rank in each ranker (zero means absent).
@@ -728,6 +740,7 @@ func rrfFuse(textRes, vecRes *query.SearchResult, limit int) *query.SearchResult
 			contribution := 1.0 / float32(k+rank)
 			merged[se.Entry.ID] = &fused{
 				entry:     se.Entry,
+				owner:     se.Owner,
 				score:     contribution,
 				citations: se.Citations,
 				textRank:  rank,
@@ -753,6 +766,7 @@ func rrfFuse(textRes, vecRes *query.SearchResult, limit int) *query.SearchResult
 			} else {
 				merged[se.Entry.ID] = &fused{
 					entry:     se.Entry,
+					owner:     se.Owner,
 					score:     contribution,
 					citations: se.Citations,
 					vecRank:   rank,
@@ -764,6 +778,7 @@ func rrfFuse(textRes, vecRes *query.SearchResult, limit int) *query.SearchResult
 	out := make([]query.SearchEntry, 0, len(merged))
 	for _, m := range merged {
 		out = append(out, query.SearchEntry{
+			Owner:     m.owner,
 			Entry:     m.entry,
 			Score:     m.score,
 			Citations: m.citations,

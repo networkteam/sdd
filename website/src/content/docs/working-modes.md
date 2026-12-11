@@ -7,7 +7,7 @@ In an SDD session you don't pick a mode or type commands. You talk with your age
 
 ## How a session opens and ends
 
-Type `/sdd` in Claude Code or `$sdd` in Codex. The agent opens a session, and the `sdd` server gives it an orientation: the project's direction, what is in focus, who takes part, and what changed recently. You can talk in any language; entries are written in the graph language set for the project.
+Type `/sdd` in Claude Code or Antigravity, or `$sdd` in Codex. The agent opens a session, and the `sdd` server gives it an orientation: the project's direction, what is in focus, who takes part, and what changed recently. You can talk in any language; entries are written in the graph language set for the project.
 
 Questions about the graph need no move: the agent searches and reads entries as you ask. When you ask for a move directly, for example to record something, the agent starts it. Otherwise it suggests one and waits for your answer.
 

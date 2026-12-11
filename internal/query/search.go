@@ -6,6 +6,7 @@ import (
 
 	"github.com/networkteam/sdd/internal/model"
 	"github.com/networkteam/sdd/internal/textsplitter"
+	"github.com/networkteam/sdd/pkg/application/types"
 )
 
 // SearchMode is derived from the SearchQuery's input shape: text-only,
@@ -173,7 +174,9 @@ func (r *SearchResult) Titles() []string {
 // each one so the agent reading the result sees the breadth of why the
 // entry matched, not just its single strongest chunk.
 type SearchEntry struct {
-	Entry     *model.Entry
+	Entry *model.Entry
+	// Owner is the graph Entry belongs to.
+	Owner     *model.Graph
 	Score     float32
 	Citations []Citation
 	// RepoID names the connected repo a cross-graph hit came from; empty
@@ -218,4 +221,25 @@ type Citation struct {
 	IsSummary            bool
 	IsAttachment         bool
 	Score                float32
+}
+
+// Structured maps the hit to its exported form.
+func (e SearchEntry) Structured() types.SearchHit {
+	hit := types.SearchHit{Entry: e.Owner.StructuredEntry(e.Entry, e.RepoID, false), Score: e.Score}
+	for _, c := range e.Citations {
+		hit.Citations = append(hit.Citations, types.SearchCitation{
+			Breadcrumb: c.Breadcrumb, Snippet: c.Snippet, SourceAttachmentPath: c.SourceAttachmentPath,
+			IsSummary: c.IsSummary, IsAttachment: c.IsAttachment, Score: c.Score,
+		})
+	}
+	return hit
+}
+
+// Structured maps the ranked entries to hits.
+func (r *SearchResult) Structured() []types.SearchHit {
+	hits := make([]types.SearchHit, len(r.Entries))
+	for i, e := range r.Entries {
+		hits[i] = e.Structured()
+	}
+	return hits
 }

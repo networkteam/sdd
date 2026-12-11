@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	sdd "github.com/networkteam/sdd/pkg/application"
+	"github.com/networkteam/sdd/pkg/application/types"
 	pkgllm "github.com/networkteam/sdd/pkg/llm"
 	"github.com/networkteam/sdd/pkg/llm/embed"
 	localadapter "github.com/networkteam/sdd/pkg/local"
@@ -176,8 +177,8 @@ func TestVectorSearchPreIndexedGraphEmbedsOnlyQuery(t *testing.T) {
 
 	// First search warms the index — every entry's chunks embed once.
 	first := counterSearch(t, app, "alpha")
-	if !strings.Contains(first.Results, "s-tac-aaa") {
-		t.Fatalf("first search did not surface the alpha entry: %q", first.Results)
+	if !strings.Contains(searchText(first), "s-tac-aaa") {
+		t.Fatalf("first search did not surface the alpha entry: %q", searchText(first))
 	}
 	if emb.docEmbeds == 0 {
 		t.Fatal("first search embedded no documents — the graph was never indexed")
@@ -191,8 +192,8 @@ func TestVectorSearchPreIndexedGraphEmbedsOnlyQuery(t *testing.T) {
 	if emb.queryEmbeds != 1 {
 		t.Errorf("second search made %d query embeds; want exactly 1", emb.queryEmbeds)
 	}
-	if !strings.Contains(second.Results, "s-tac-aaa") {
-		t.Errorf("second search lost the alpha entry: %q", second.Results)
+	if !strings.Contains(searchText(second), "s-tac-aaa") {
+		t.Errorf("second search lost the alpha entry: %q", searchText(second))
 	}
 }
 
@@ -257,8 +258,8 @@ func TestVectorSearchRestartEmbedsNothing(t *testing.T) {
 	if emb.queryEmbeds != 1 {
 		t.Errorf("restart query embeds = %d; want 1", emb.queryEmbeds)
 	}
-	if !strings.Contains(res.Results, "s-tac-aaa") {
-		t.Errorf("restart lost the alpha entry: %q", res.Results)
+	if !strings.Contains(searchText(res), "s-tac-aaa") {
+		t.Errorf("restart lost the alpha entry: %q", searchText(res))
 	}
 }
 
@@ -274,7 +275,7 @@ func TestVectorSearchNarrowerFilterNoDeletesNoReembed(t *testing.T) {
 	// A narrower request (decisions only, though the graph holds signals) must
 	// neither re-embed nor delete stored vectors.
 	if _, err := app.Search(t.Context(), sdd.RequestIdentity{Subject: "christopher"}, counterProject,
-		sdd.SearchRequest{SyncMode: sdd.SearchSyncAll, Phrase: "alpha", Type: "d", Limit: 5, MaxCitations: 1}); err != nil {
+		sdd.SearchRequest{Filter: sdd.EntryFilter{Types: []types.EntryType{types.TypeDecision}}, SyncMode: sdd.SearchSyncAll, Phrase: "alpha", Limit: 5, MaxCitations: 1}); err != nil {
 		t.Fatalf("filtered Search: %v", err)
 	}
 	if emb.docEmbeds != 0 {
@@ -300,8 +301,8 @@ func TestVectorSearchAttachmentHitPreservesCitation(t *testing.T) {
 
 	app := newCounterApp(t, graphDir, cacheRoot, &countingEmbeddings{})
 	res := counterSearch(t, app, "alpha")
-	if !strings.Contains(res.Results, "[attachment: ") || !strings.Contains(res.Results, "design.md") {
-		t.Errorf("attachment hit did not render a source citation: %q", res.Results)
+	if !strings.Contains(searchText(res), "[attachment: ") || !strings.Contains(searchText(res), "design.md") {
+		t.Errorf("attachment hit did not render a source citation: %q", searchText(res))
 	}
 }
 
@@ -342,8 +343,8 @@ func TestBranchVectorAndHybridSearchUseSelectedAttachmentAuthorityAndRelease(t *
 		if err != nil {
 			t.Fatalf("%s search: %v", name, err)
 		}
-		if !strings.Contains(result.Results, "beta branch authority bytes") || strings.Contains(result.Results, "alpha runtime authority bytes") {
-			t.Fatalf("%s search used wrong attachment authority:\n%s", name, result.Results)
+		if !strings.Contains(searchText(result), "beta branch authority bytes") || strings.Contains(searchText(result), "alpha runtime authority bytes") {
+			t.Fatalf("%s search used wrong attachment authority:\n%s", name, searchText(result))
 		}
 	}
 	targets.mu.Lock()
@@ -409,8 +410,8 @@ func TestVectorSearchIgnoresPersistedRowAbsentFromGraph(t *testing.T) {
 		t.Fatal(err)
 	}
 	res := counterSearch(t, app, "beta")
-	if strings.Contains(res.Results, "s-tac-bbb") {
-		t.Errorf("a stored hit whose entry no longer exists was surfaced: %q", res.Results)
+	if strings.Contains(searchText(res), "s-tac-bbb") {
+		t.Errorf("a stored hit whose entry no longer exists was surfaced: %q", searchText(res))
 	}
 }
 

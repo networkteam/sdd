@@ -95,7 +95,7 @@ func TestCreateEntry_ProcedureSpecRoundTrips(t *testing.T) {
 		t.Fatalf("CreateEntry = %+v, err %v", result, err)
 	}
 	e := loadEntryByID(t, f.graphDir, result.EntryID)
-	if e.ProcedureSpec == nil || e.ProcedureSpec.Steps.IsZero() {
+	if e.ProcedureSpec == nil || len(e.ProcedureSpec.Steps) == 0 {
 		t.Fatal("persisted entry lost its workflow frontmatter")
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -2959,6 +2960,29 @@ func TestReadAttachmentLocalPath(t *testing.T) {
 	}
 }
 
+func TestShowAttachmentPathsFollowLocalClient(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		local bool
+		want  string
+	}{
+		{"local client", true, "    - 2026/06/01-100000-s-tac-aaa/notes.md\n"},
+		{"remote client", false, "    - notes.md\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newTestServer(t, nil, "", "", func(o *testServerOptions) { o.MCP.LocalClient = tc.local })
+			cs := connect(t, env.srv)
+			session := openSession(t, cs).Session
+
+			var res mcpserver.ShowResult
+			call(t, cs, "show", map[string]any{"session": session, "ids": []string{fixtureGapID}, "up": 0, "down": 0}, &res)
+			if !strings.Contains(res.Entries, "attachments:\n"+tc.want) {
+				t.Errorf("show entries:\n%s\nwant attachment line %q", res.Entries, tc.want)
+			}
+		})
+	}
+}
+
 // TestFreeReads smoke-tests the read tools: free of any move or procedure
 // state, yet carrying the session handle like every other tool, since the
 // session is what names the project and branch a read runs in (d-tac-1z6).
@@ -3619,5 +3643,40 @@ func TestBoundInfoAndAttachmentPathUseSelectedSource(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(env.graphDir, relative, "branch-only.txt")); !os.IsNotExist(err) {
 		t.Fatalf("attachment unexpectedly exists in base: %v", err)
+	}
+}
+
+// Agents pass ID abbreviations as search filters; the adapter resolves them
+// to the full names the application takes.
+func TestSearchResolvesFilterAbbreviations(t *testing.T) {
+	graphDir := filepath.Join(t.TempDir(), "graph")
+	for _, e := range []struct{ name, typ, layer, kind string }{
+		{"02-100000-s-tac-gap", "signal", "tactical", "gap"},
+		{"02-100001-d-cpt-dir", "decision", "conceptual", "directive"},
+	} {
+		path := filepath.Join(graphDir, "2026/06", e.name+".md")
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		content := fmt.Sprintf("---\ntype: %s\nlayer: %s\nkind: %s\nsummary: The warp coil needs tuning.\n---\n\nThe warp coil needs tuning.\n", e.typ, e.layer, e.kind)
+		if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env := newTestServer(t, nil, graphDir, "")
+	cs := connect(t, env.srv)
+	session := openSession(t, cs).Session
+
+	for name, filter := range map[string]map[string]any{"type": {"type": "s"}, "layer": {"layer": "tac"}} {
+		args := map[string]any{"session": session, "terms": []string{"warp coil"}}
+		maps.Copy(args, filter)
+		var res mcpserver.SearchResult
+		call(t, cs, "search", args, &res)
+		if !strings.Contains(res.Results, "s-tac-gap") || strings.Contains(res.Results, "d-cpt-dir") {
+			t.Errorf("%s abbreviation: %q", name, res.Results)
+		}
+	}
+	if msg := callExpectError(t, cs, "search", map[string]any{"session": session, "terms": []string{"warp"}, "type": "x"}); !strings.Contains(msg, "unknown type") {
+		t.Errorf("unknown type error = %q", msg)
 	}
 }

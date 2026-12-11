@@ -243,3 +243,40 @@ func TestSummarize_ExplicitTitleRefusesAnEntryWithATitleHeading(t *testing.T) {
 		t.Errorf("a refused --title should leave the entry as it is:\n%s", written)
 	}
 }
+
+// TestSummarize_ExplicitText_KeepsWhatTheModelDoesNotCarry covers a procedure
+// whose spec does not decode (a step key this version does not know): the
+// summary write must leave the spec and every other key on disk as it was.
+func TestSummarize_ExplicitText_KeepsWhatTheModelDoesNotCarry(t *testing.T) {
+	graphDir := t.TempDir()
+	id := "20260427-120000-d-prc-tx2"
+	const frontmatter = `---
+type: decision
+layer: process
+kind: procedure
+canonical: move
+futureKey: kept
+steps:
+    - id: work
+      timeout: 5
+`
+	const body = `---
+
+A move.
+`
+	writeEntryFile(t, graphDir, id, frontmatter+body)
+
+	h := handlers.New(handlers.Options{GraphDir: graphDir, Reader: &graphReader{}, Committer: &messageRecordingCommitter{}})
+	summary := "A move."
+	if err := h.Summarize(context.Background(), &command.SummarizeCmd{EntryIDs: []string{id}, ExplicitText: &summary}); err != nil {
+		t.Fatalf("Summarize: %v", err)
+	}
+
+	data, err := os.ReadFile(filepath.Join(graphDir, "2026", "04", "27-120000-d-prc-tx2.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := frontmatter + "summary: A move.\n" + body; string(data) != want {
+		t.Errorf("entry file:\n%s\nwant:\n%s", data, want)
+	}
+}

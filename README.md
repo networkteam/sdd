@@ -20,7 +20,7 @@ This repository is the open source core of SDD: the `sdd` binary, its MCP server
 
 ## How you use it
 
-You work in Claude Code or Codex through the `/sdd` skill. Your agent talks to the `sdd` server, which serves the work step by step: check-ins, capturing what you notice, decisions, implementation, evaluation and grooming, all through dialogue. Nothing lands in the graph before you confirm it. [Working modes](https://networkteam.github.io/sdd/working-modes/) describes each move.
+You work in Claude Code, Codex or Antigravity through the `/sdd` skill. Your agent talks to the `sdd` server, which serves the work step by step: check-ins, capturing what you notice, decisions, implementation, evaluation and grooming, all through dialogue. Nothing lands in the graph before you confirm it. [Working modes](https://networkteam.github.io/sdd/working-modes/) describes each move.
 
 ## How it feels
 
@@ -88,7 +88,7 @@ sdd config set llm.api_keys.anthropic <your-api-key>
 sdd init
 ```
 
-Open Claude Code or Codex in the project and type `/sdd` (Codex: `$sdd`). On a new project your agent suggests bootstrap, the dialogue that founds the graph.
+Open Claude Code, Codex or Antigravity in the project and type `/sdd` (Codex: `$sdd`). On a new project your agent suggests bootstrap, the dialogue that founds the graph.
 
 [Getting started](https://networkteam.github.io/sdd/getting-started/) walks through each step, including other model providers, search by meaning and your first capture.
 
@@ -98,7 +98,7 @@ Open Claude Code or Codex in the project and type `/sdd` (Codex: `$sdd`). On a n
 - [Working modes](https://networkteam.github.io/sdd/working-modes/): the moves your agent offers and when to use each
 - [Entry kinds](https://networkteam.github.io/sdd/reference/entry-kinds/): what each kind of entry is for
 - [Configuration](https://networkteam.github.io/sdd/reference/configuration/): every setting, model and embedding providers
-- [Working with coding agents](https://networkteam.github.io/sdd/guides/working-with-coding-agents/): do's and don'ts for sessions in Claude Code and Codex
+- [Working with coding agents](https://networkteam.github.io/sdd/guides/working-with-coding-agents/): do's and don'ts for sessions in Claude Code, Codex and Antigravity
 - [Connected repositories](https://networkteam.github.io/sdd/guides/connected-repositories/): work across several graphs
 - [Browsing the graph](https://networkteam.github.io/sdd/guides/browsing-the-graph/): read the graph yourself from the terminal
 - [Vision](https://networkteam.github.io/sdd/vision/landscape/): where SDD stands and where it is heading

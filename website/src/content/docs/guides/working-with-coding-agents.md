@@ -1,11 +1,11 @@
 ---
 title: Working with coding agents
-description: Practical do's and don'ts for SDD sessions in Claude Code and Codex, covering forks, rewinds, compaction, resuming and wrapping up.
+description: Practical do's and don'ts for SDD sessions in Claude Code, Codex and Antigravity, covering forks, rewinds, compaction, resuming and wrapping up.
 ---
 
-When you work with SDD in Claude Code or Codex, two sessions run side by side. Most surprises come from mixing them up.
+When you work with SDD in Claude Code, Codex or Antigravity, two sessions run side by side. Most surprises come from mixing them up.
 
-- **The agent session** is your conversation with Claude Code or Codex. It holds what the agent remembers.
+- **The agent session** is your conversation with Claude Code, Codex or Antigravity. It holds what the agent remembers.
 - **The sdd session** is the dialogue the `sdd` server tracks: which moves are running, at which step, and what they have collected so far. `/sdd` opens one, and its session ID is the only thing the agent needs to continue it.
 
 The agent keeps the two in step by carrying the session ID and following what the server serves. The tips below are about the situations where they drift apart.
@@ -22,7 +22,7 @@ An sdd session is scaffolding, not a record. Only entries in the graph last. Any
 
 ## Don't rewind past a step sdd has taken
 
-Claude Code and Codex let you jump back in the conversation and continue from an earlier message. The sdd session does not jump back with you: a move that advanced stays advanced, and an entry that was written stays written and committed. After a rewind past such a step, the agent's memory and the session no longer match.
+Coding agents such as Claude Code and Codex let you jump back in the conversation and continue from an earlier message. The sdd session does not jump back with you: a move that advanced stays advanced, and an entry that was written stays written and committed. After a rewind past such a step, the agent's memory and the session no longer match.
 
 - Rewind only to a point after the last sdd step. A move started before that point keeps running in the session even if the conversation no longer remembers it.
 - If you rewound too far, ask the agent to resume the sdd session. It then receives the current position again and continues from there.

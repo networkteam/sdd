@@ -1,8 +1,11 @@
 package model
 
 import (
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/networkteam/sdd/pkg/application/types"
 )
 
 // procedureHelper returns a kind: procedure decision at process layer
@@ -289,35 +292,54 @@ Draft the entry.
 	if e.ProcedureSpec == nil {
 		t.Fatal("ProcedureSpec not retained on procedure entry")
 	}
-	if e.ProcedureSpec.Params.IsZero() || e.ProcedureSpec.State.IsZero() || e.ProcedureSpec.Steps.IsZero() || e.ProcedureSpec.Framing.IsZero() {
-		t.Fatal("expected params, state, steps, and framing nodes to be retained")
+	want := &types.ProcedureSpec{
+		Params: map[string]types.ProcedureVar{"anchor": {Type: "entry-id", Optional: true, Desc: "entry this capture is anchored on"}},
+		State: map[string]types.ProcedureVar{
+			"body": {Type: "text", Desc: "entry description"},
+			"refs": {Type: "list<ref>", Desc: "each {id, kind, desc?}"},
+		},
+		Steps: []types.ProcedureStep{
+			{ID: "assemble", Collect: []string{"body", "refs"}, Transitions: []types.ProcedureTransition{{When: "hasBody and hasRefs", To: "playback"}}},
+			{ID: "playback", Chooser: types.ChooserUser, Options: []types.ProcedureOption{{Choice: "confirm", Call: "confirmPlayback", To: "end(completed)"}}},
+		},
+		Framing: []types.ProcedureInject{{Fn: "viewLayout", Args: map[string]any{"layout": "focus:brief"}}},
+	}
+	if !reflect.DeepEqual(e.ProcedureSpec, want) {
+		t.Fatalf("ProcedureSpec = %+v, want %+v", e.ProcedureSpec, want)
 	}
 
-	// Round trip: format, re-parse, and check the machine part survives.
 	out := FormatFrontmatter(e) + "\n" + e.Content
 	e2, err := ParseEntry("20260702-120000-d-prc-rtp.md", out)
 	if err != nil {
 		t.Fatalf("ParseEntry (round trip): %v", err)
 	}
-	if e2.ProcedureSpec == nil {
-		t.Fatal("ProcedureSpec lost in round trip")
+	if !reflect.DeepEqual(e2.ProcedureSpec, want) {
+		t.Fatalf("round-tripped ProcedureSpec = %+v, want %+v", e2.ProcedureSpec, want)
 	}
-	var steps []map[string]any
-	if err := e2.ProcedureSpec.Steps.Decode(&steps); err != nil {
-		t.Fatalf("decoding round-tripped steps: %v", err)
+}
+
+func TestProcedureSpecThatDoesNotDecodeIsAWarning(t *testing.T) {
+	content := `---
+type: decision
+layer: prc
+kind: procedure
+canonical: typo
+steps:
+    - id: work
+      colect: [body]
+---
+
+A procedure with a typo'd step key.
+`
+	e, err := ParseEntry("20260702-120000-d-prc-typ.md", content)
+	if err != nil {
+		t.Fatalf("ParseEntry: %v", err)
 	}
-	if len(steps) != 2 || steps[0]["id"] != "assemble" || steps[1]["id"] != "playback" {
-		t.Fatalf("round-tripped steps lost structure: %v", steps)
+	if e.ProcedureSpec != nil {
+		t.Errorf("ProcedureSpec = %+v, want nil", e.ProcedureSpec)
 	}
-	if e2.ProcedureSpec.Framing.IsZero() {
-		t.Fatal("framing lost in round trip")
-	}
-	var framing []map[string]any
-	if err := e2.ProcedureSpec.Framing.Decode(&framing); err != nil {
-		t.Fatalf("decoding round-tripped framing: %v", err)
-	}
-	if len(framing) != 1 || framing[0]["fn"] != "viewLayout" {
-		t.Fatalf("round-tripped framing lost structure: %v", framing)
+	if problem := e.ProcedureSpecProblem(); !strings.Contains(problem, "colect") {
+		t.Errorf("ProcedureSpecProblem = %q, want it to name the unknown key", problem)
 	}
 }
 

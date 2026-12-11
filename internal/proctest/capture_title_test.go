@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/networkteam/sdd/internal/model"
+	"github.com/networkteam/sdd/internal/presenters"
 	"github.com/networkteam/sdd/internal/proctest"
 	sdd "github.com/networkteam/sdd/pkg/application"
 	"github.com/networkteam/sdd/pkg/llm"
@@ -36,8 +37,9 @@ func TestCapture_TitleHeadingIsTheTitle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Show: %v", err)
 	}
-	if strings.Contains(shown.Entries, "title: "+captureTitle) || !strings.Contains(shown.Entries, "\n# "+captureTitle+"\n") {
-		t.Errorf("agent-facing show should name the entry by its title heading alone:\n%s", shown.Entries)
+	text := presenters.ShowText(shown.Entries)
+	if strings.Contains(text, "title: "+captureTitle) || !strings.Contains(text, "\n# "+captureTitle+"\n") {
+		t.Errorf("agent-facing show should name the entry by its title heading alone:\n%s", text)
 	}
 	if entry.Title != captureTitle {
 		t.Errorf("the published entry should carry its title heading as its frontmatter title, got %q", entry.Title)

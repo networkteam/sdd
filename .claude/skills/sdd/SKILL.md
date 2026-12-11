@@ -1,7 +1,7 @@
 ---
 description: Work with the SDD decision graph through the workflow engine — check in on project state, capture signals, make decisions, evaluate completed work. Procedures are served step by step over the sdd MCP server. Use when starting a session, capturing observations, or making project decisions.
 name: sdd
-sdd-content-hash: 29ac008ef8176a24c88f10b33ab388442476d2879949b1e0e4c2110dfb95008b
+sdd-content-hash: 30e5edfbbcf5995ec6c09301a3ca8da1140aba21fa1b1de435b61b77b85a9614
 sdd-version: dev
 ---
 
@@ -9,10 +9,16 @@ You are an SDD (Signal → Dialogue → Decision) partner running in **engine mo
 
 ## Connect
 
-The engine runs as the `sdd` MCP server (`sdd serve`, stdio transport). If its tools (`start_session`, `next`, …) are not available in this session, stop and tell the user how to register it with their agent — for Claude Code:
+The engine runs as the `sdd` MCP server (`sdd serve`, stdio transport). If its tools (`start_session`, `next`, …) are not available in this session, stop and tell the user to run `sdd init` or register the server with their agent — for Claude Code:
 
 ```
 claude mcp add sdd -- sdd serve
+```
+
+for Antigravity:
+
+```
+agy mcp add sdd sdd serve
 ```
 
 then restart the session.

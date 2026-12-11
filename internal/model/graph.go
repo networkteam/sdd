@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/networkteam/sdd/pkg/application/types"
 )
@@ -16,6 +17,9 @@ type Graph struct {
 	RefsTo       map[string][]string // reverse index: entry ID -> IDs that reference it
 	ClosedBy     map[string][]string // reverse index: entry ID -> IDs that close it
 	SupersededBy map[string][]string // reverse index: entry ID -> IDs that supersede it
+	// crossRefsTo is the reverse index of refs to other repos' entries:
+	// cross-repo ID -> IDs in this graph that reference it.
+	crossRefsTo map[string][]string
 	// InboundRefs is RefsTo resolved through supersession, keyed by live head
 	// with hop distance. Ranking-only: every other consumer needs RefsTo's
 	// literal keying (d-cpt-x6z).
@@ -51,13 +55,7 @@ func (g *Graph) nodeKeyFor(e *Entry) string {
 // qualifyID prefixes a member-graph entry ID for display outside its graph;
 // embedded entries and local-graph entries stay bare.
 func (g *Graph) qualifyID(id string) string {
-	if g.repoID == "" {
-		return id
-	}
-	if e, ok := g.ByID[id]; ok && e.Embedded {
-		return id
-	}
-	return CrossRepoID(g.repoID, id)
+	return g.qualifyIn(g.repoID, id)
 }
 
 // LoadIssue records one entry the I/O loader could not parse: the entry ID or
@@ -82,6 +80,7 @@ func NewGraphWithLoadIssues(entries []*Entry, issues []LoadIssue) *Graph {
 		Entries:      entries,
 		ByID:         make(map[string]*Entry, len(entries)),
 		RefsTo:       make(map[string][]string),
+		crossRefsTo:  make(map[string][]string),
 		ClosedBy:     make(map[string][]string),
 		SupersededBy: make(map[string][]string),
 		InboundRefs:  make(map[string][]InboundRef),
@@ -92,12 +91,13 @@ func NewGraphWithLoadIssues(entries []*Entry, issues []LoadIssue) *Graph {
 		g.ByID[e.ID] = e
 	}
 
-	// Build reverse indexes. Cross-repo IDs are excluded: a remote target is
-	// not part of the local reverse index, and lifecycle edges never cross
-	// the repo boundary (validation warns on cross-repo closes/supersedes).
+	// Build reverse indexes. Refs to a remote target go to crossRefsTo, and
+	// lifecycle edges never cross the repo boundary (validation warns on
+	// cross-repo closes/supersedes).
 	for _, e := range entries {
 		for _, ref := range e.Refs {
 			if IsCrossRepoID(ref.ID) {
+				g.crossRefsTo[ref.ID] = append(g.crossRefsTo[ref.ID], e.ID)
 				continue
 			}
 			g.RefsTo[ref.ID] = append(g.RefsTo[ref.ID], e.ID)
@@ -154,32 +154,32 @@ func (g *Graph) SetGraphDir(dir string) {
 // closed and superseded directives, and also settled ones — they are born
 // terminal, dropped from the active set even without a closing edge.
 func (g *Graph) Directives() []*Entry {
-	return g.Filter(GraphFilter{Type: TypeDecision, Kind: KindDirective, OpenOnly: true})
+	return g.Filter(GraphFilter{Types: []EntryType{TypeDecision}, Kinds: []Kind{KindDirective}, OpenOnly: true})
 }
 
 // Activities returns active activity decisions. Activities are THAT-shaped
 // commitments — capturing that specific work happens, independent of the
 // directive-style choice of *what* to do.
 func (g *Graph) Activities() []*Entry {
-	return g.Filter(GraphFilter{Type: TypeDecision, Kind: KindActivity, OpenOnly: true})
+	return g.Filter(GraphFilter{Types: []EntryType{TypeDecision}, Kinds: []Kind{KindActivity}, OpenOnly: true})
 }
 
 // Plans returns active plan decisions.
 func (g *Graph) Plans() []*Entry {
-	return g.Filter(GraphFilter{Type: TypeDecision, Kind: KindPlan, OpenOnly: true})
+	return g.Filter(GraphFilter{Types: []EntryType{TypeDecision}, Kinds: []Kind{KindPlan}, OpenOnly: true})
 }
 
 // Contracts returns active contract decisions. Contracts retire via a same-kind
 // supersede or a directive-kind decision closing them with rationale (universal
 // retirement rule).
 func (g *Graph) Contracts() []*Entry {
-	return g.Filter(GraphFilter{Type: TypeDecision, Kind: KindContract, OpenOnly: true})
+	return g.Filter(GraphFilter{Types: []EntryType{TypeDecision}, Kinds: []Kind{KindContract}, OpenOnly: true})
 }
 
 // Aspirations returns active aspiration decisions. Like contracts, aspirations
 // are durable — they retire via supersede or close-by-directive with rationale.
 func (g *Graph) Aspirations() []*Entry {
-	return g.Filter(GraphFilter{Type: TypeDecision, Kind: KindAspiration, OpenOnly: true})
+	return g.Filter(GraphFilter{Types: []EntryType{TypeDecision}, Kinds: []Kind{KindAspiration}, OpenOnly: true})
 }
 
 // OpenSignals returns signals that are closure-gated attention items — gaps
@@ -304,18 +304,55 @@ func (g *Graph) RefChain(id string) []*Entry {
 	return chain
 }
 
-// GraphFilter specifies criteria for filtering graph entries.
+// GraphFilter selects entries. Empty fields match all; values within one
+// field are alternatives, fields combine with AND. Kind matches across both
+// signal and decision kinds — the two sets are disjoint, so KindGap selects
+// signals and KindPlan decisions without further narrowing.
 type GraphFilter struct {
-	Type     EntryType
-	Layer    Layer
-	Kind     Kind
+	// IDs, when non-nil, keeps only entries with these IDs; empty keeps none.
+	// Display IDs of several graphs are narrowed to one with ForRepo.
+	IDs      []string
+	Types    []EntryType
+	Layers   []Layer
+	Kinds    []Kind
 	OpenOnly bool // when true, exclude closed/superseded signals and decisions
+	// Statuses, when set, keeps only entries whose derived status kind is one
+	// of them.
+	Statuses []StatusKind
+	// Participants keeps entries listing at least one of them.
+	Participants  []string
+	CreatedAfter  time.Time
+	CreatedBefore time.Time
 }
 
-// Filter returns entries matching the given filter criteria. Zero-value
-// fields match all. Kind matches across both signal and decision kinds —
-// the two sets are disjoint, so `Kind: KindGap` selects signals and
-// `Kind: KindPlan` selects decisions without further narrowing.
+// IsZero reports whether f keeps every entry.
+func (f GraphFilter) IsZero() bool {
+	return f.IDs == nil && len(f.Types) == 0 && len(f.Layers) == 0 && len(f.Kinds) == 0 && !f.OpenOnly &&
+		len(f.Statuses) == 0 && len(f.Participants) == 0 && f.CreatedAfter.IsZero() && f.CreatedBefore.IsZero()
+}
+
+// ForRepo narrows f's display IDs to the entry IDs of one graph: for a
+// connected repo the IDs qualified with it, for the local graph ("") the
+// unqualified ones.
+func (f GraphFilter) ForRepo(repo RepoID) GraphFilter {
+	if f.IDs == nil {
+		return f
+	}
+	ids := []string{}
+	for _, id := range f.IDs {
+		r, bare, qualified := SplitCrossRepoID(id)
+		switch {
+		case repo == "" && !qualified:
+			ids = append(ids, id)
+		case repo != "" && qualified && r == repo:
+			ids = append(ids, bare)
+		}
+	}
+	f.IDs = ids
+	return f
+}
+
+// Filter returns the entries f keeps, in graph order.
 func (g *Graph) Filter(f GraphFilter) []*Entry {
 	var closed, superseded map[string]bool
 	if f.OpenOnly {
@@ -325,13 +362,15 @@ func (g *Graph) Filter(f GraphFilter) []*Entry {
 
 	var result []*Entry
 	for _, e := range g.Entries {
-		if f.Type != "" && e.Type != f.Type {
-			continue
-		}
-		if f.Layer != "" && e.Layer != f.Layer {
-			continue
-		}
-		if f.Kind != "" && e.Kind != f.Kind {
+		switch {
+		case f.IDs != nil && !slices.Contains(f.IDs, e.ID),
+			len(f.Types) > 0 && !slices.Contains(f.Types, e.Type),
+			len(f.Layers) > 0 && !slices.Contains(f.Layers, e.Layer),
+			len(f.Kinds) > 0 && !slices.Contains(f.Kinds, e.Kind),
+			len(f.Participants) > 0 && !slices.ContainsFunc(e.Participants, func(p string) bool { return slices.Contains(f.Participants, p) }),
+			!f.CreatedAfter.IsZero() && !e.Time.After(f.CreatedAfter),
+			!f.CreatedBefore.IsZero() && !e.Time.Before(f.CreatedBefore),
+			len(f.Statuses) > 0 && !slices.Contains(f.Statuses, g.DerivedStatus(e).Kind):
 			continue
 		}
 		if f.OpenOnly {

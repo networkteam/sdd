@@ -56,6 +56,19 @@ func TestListingTitle(t *testing.T) {
 	}
 }
 
+// A short excerpt quotes the prose, never the title heading above it, for an
+// entry and for a body given as text alike.
+func TestShortContentSkipsTheTitleHeading(t *testing.T) {
+	body := "# Daemon project removal\n\nThe daemon project goes."
+	entry := model.Entry{Content: body}
+	if got := entry.ShortContent(72); got != "The daemon project goes." {
+		t.Errorf("an entry's excerpt should start after its title heading, got %q", got)
+	}
+	if got := model.ShortText(body, 72); got != "The daemon project goes." {
+		t.Errorf("a body's excerpt should start after its title heading, got %q", got)
+	}
+}
+
 func TestCaptureCommitMessage(t *testing.T) {
 	cases := []struct {
 		name  string
