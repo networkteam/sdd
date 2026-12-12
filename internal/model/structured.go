@@ -88,6 +88,7 @@ func (g *Graph) StructuredEntry(e *Entry, repo RepoID, summaryOnly bool) types.G
 		Participants: append([]string(nil), e.Participants...),
 		Confidence:   types.Confidence(e.Confidence),
 		Intent:       types.Intent(e.Intent),
+		Title:        e.Title,
 		Summary:      e.Summary,
 		Lead:         e.FirstSummarySentence(),
 		Closes:       append([]string(nil), e.Closes...),

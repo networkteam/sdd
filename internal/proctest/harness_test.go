@@ -28,7 +28,7 @@ func TestHarnessCaptureRunsEndToEnd(t *testing.T) {
 
 	session.LogRead(t, "show", []string{smokeRefID}, nil)
 	serve = session.Report(t, instance, map[string]any{
-		"body":        "A tactical gap: the smoke fixture observes something.",
+		"body":        "# Proctest fixture entry\n\nA tactical gap: the smoke fixture observes something.",
 		"entryKind":   "gap",
 		"layer":       "tactical",
 		"refs":        []any{map[string]any{"id": smokeRefID, "kind": "addresses"}},

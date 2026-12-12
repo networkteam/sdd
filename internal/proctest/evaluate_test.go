@@ -199,7 +199,7 @@ func TestEvaluateRecordDispatchesRealCapture(t *testing.T) {
 	// The anchor was served in full by the evaluation's scope inject, so the
 	// ref passes the session-level inspection gate without a fresh read.
 	serve = session.Report(t, capture.Instance, map[string]any{
-		"body":       "The anchored directive was verified against the project's guidelines and found sound; this records the evaluation as coverage.",
+		"body":       "# Proctest fixture entry\n\nThe anchored directive was verified against the project's guidelines and found sound; this records the evaluation as coverage.",
 		"entryKind":  "done",
 		"layer":      "tactical",
 		"refs":       []any{map[string]any{"id": evalAnchorID, "kind": "builds-on"}},

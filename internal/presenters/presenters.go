@@ -46,12 +46,12 @@ func EntryLineWithScore(w io.Writer, e *model.Entry, g *model.Graph, score float
 }
 
 // EntryLineBrief writes the compact entry line the `brief` layout modifier
-// selects: identity qualifiers plus the first summary sentence, with every
+// selects: identity qualifiers plus the listing title, with every
 // attribute segment (confidence, intent, participants, status, score,
 // topics) dropped. Built for injection surfaces where full lines cost
 // context without informing the decision at hand.
 //
-// Format: `<id> <layer> <kind>? <type> <first summary sentence>`
+// Format: `<id> <layer> <kind>? <type> <listing title>`
 func EntryLineBrief(w io.Writer, e *model.Entry, g *model.Graph) {
 	t := g.StructuredEntry(e, "", true)
 	var sb strings.Builder
@@ -66,7 +66,7 @@ func EntryLineBrief(w io.Writer, e *model.Entry, g *model.Graph) {
 	sb.WriteString(" ")
 	sb.WriteString(string(t.Type))
 	sb.WriteString(" ")
-	sb.WriteString(t.Lead)
+	sb.WriteString(e.ListingTitle())
 	sb.WriteString("\n")
 	fmt.Fprint(w, sb.String())
 }

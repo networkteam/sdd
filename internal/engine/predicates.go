@@ -258,7 +258,8 @@ func registerBuiltinPredicates(r *Registry) {
 			Name: "draftValidates",
 			Doc: "The drafted fields satisfy the construction boundary's structural rules for their kind " +
 				"(model.EntryConstruction, per the type-system contract) — so a gate never restates a " +
-				"per-kind required-field list. Graph-edge resolution stays with refsResolve.",
+				"per-kind required-field list — and the body's title heading repeats no other entry's title, superseded entries aside. " +
+				"Graph-edge resolution stays with refsResolve.",
 			Reads: []string{"body", "entryKind", "layer", "refs", "topics", "index", "confidence", "intent", "participants", "supersedes", "closes", "canonical", "aliases", "roleActor", "involvement", "focusActors", "focusWhen"},
 		},
 		Fn: func(ctx *Context) (bool, error) {
@@ -661,7 +662,8 @@ func draftStructuralFindings(ctx *Context) []model.Finding {
 		return findings
 	}
 	construction, findings := model.ConstructFromEntry(entry)
-	return append(findings, construction.Validate(ctx.Graph)...)
+	findings = append(findings, construction.Validate(ctx.Graph)...)
+	return append(findings, construction.RepeatedTitleFindings(ctx.Graph)...)
 }
 
 // draftEntryFromStore reads the capture state fields into a model.Entry for

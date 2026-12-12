@@ -34,7 +34,7 @@ Check only these axes:
 
 **pointing** — each ref's relationship (why the target matters here) is stated in the body's narrative; flag body text that reads as a target's content rather than a pointer to it.
 
-**form** — the first sentence works alone as a summary of the entry.
+**form** — the first sentence after the title works alone as a summary of the entry. The title, the body's opening `# ` heading, names the entry's subject, never its role in the graph; it is a noun phrase, writes code terms and proper nouns as backtick code spans, and claims nothing the body does not say. When the titles of the nearest entries are listed with the draft, a reader scanning a list can tell the title apart from each of them: it repeats none and is mistakable for none.
 
 ## Findings
 
@@ -63,6 +63,14 @@ The framework's definition of the drafted kind — meaning to judge against, not
 
 {{ factBody .KindFactID | demoteTo 3 }}
 
+{{ end -}}
+{{ if .NearestTitles -}}
+## Titles of the nearest entries
+
+The entries nearest the draft by meaning carry these titles; judge on the `form` axis whether the draft's title can be told apart from them.
+
+{{ range .NearestTitles }}- {{ . }}
+{{ end }}
 {{ end -}}
 ## Draft entry
 

@@ -1,10 +1,13 @@
 package cliapp_test
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/networkteam/sdd/internal/model"
 )
 
 func TestCLIHelpAndFlags(t *testing.T) {
@@ -109,13 +112,60 @@ func TestCLIParticipantWarningUsesErrorStream(t *testing.T) {
 
 func TestCLIWriteHandlerUsesErrorStream(t *testing.T) {
 	f := newAppFixture(t)
-	result := f.run(t, "new", "--confidence", "high", "--skip-preflight", "--dry-run", "s", "tac", "A dry-run signal.")
+	result := f.run(t, "new", "--confidence", "high", "--skip-preflight", "--dry-run", "s", "tac", "# Dry-run fixture signal\n\nA dry-run signal.")
 	if result.err != nil {
 		t.Fatalf("new --dry-run: %v\n%s", result.err, result.stderr)
 	}
 	assertContainsOutput(t, "stderr", result.stderr, "warning: pre-flight validation skipped")
 	if result.stdout != "" {
 		t.Errorf("dry run emitted a result: %s", result.stdout)
+	}
+}
+
+func TestNewRefusesABodyWithoutATitleHeading(t *testing.T) {
+	f := newFillFixture(t)
+	result := f.run(t, "new", "--confidence", "high", "--skip-preflight", "--summary", "A supplied summary.", "s", "tac", "A signal without a title heading.")
+	if result.err == nil || !strings.Contains(result.stderr, model.BodyTitleRule) || !strings.Contains(result.stderr, model.ErrNoBodyTitle.Error()) {
+		t.Fatalf("a body without a title heading should be refused naming the rule, got %v\n%s", result.err, result.stderr)
+	}
+	if result.stdout != "" {
+		t.Errorf("no entry should be written, got %s", result.stdout)
+	}
+}
+
+func TestNewTakesNoTitleFlag(t *testing.T) {
+	f := newFillFixture(t)
+	result := f.run(t, "new", "--confidence", "high", "--skip-preflight", "--summary", "A supplied summary.", "--title", "Supplied fixture title", "s", "tac", "# Supplied fixture title\n\nA signal.")
+	if result.err == nil || !strings.Contains(result.err.Error(), "flag provided but not defined: -title") {
+		t.Fatalf("sdd new should take its title from the body heading alone, got %v\n%s", result.err, result.stderr)
+	}
+}
+
+func TestNewDryRunKeepsPipedStdinOnARefusedBody(t *testing.T) {
+	f := newFillFixture(t)
+	var stdout, stderr bytes.Buffer
+	command := f.command(strings.NewReader("piped notes"), &stdout, &stderr)
+	err := command.Run(t.Context(), []string{"sdd", "new", "--confidence", "high", "--skip-preflight", "--dry-run", "--attach", "-:notes.md", "s", "tac", "A dry run without a title heading."})
+	if err == nil || !strings.Contains(stderr.String(), model.BodyTitleRule) {
+		t.Fatalf("a body without a title heading should be refused, got %v\n%s", err, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "stdin attachment saved (dry-run)") {
+		t.Errorf("the piped attachment should be saved for the retry:\n%s", stderr.String())
+	}
+}
+
+// sdd new writes no title call, so a broken embedding config, which only the
+// title call's similar-title search reads, never fails it.
+func TestNewNeverBuildsTheEmbedder(t *testing.T) {
+	for name, args := range map[string][]string{"a supplied summary": {"--summary", "A supplied summary."}, "a dry run": {"--dry-run"}} {
+		t.Run(name, func(t *testing.T) {
+			f := newFillFixture(t)
+			f.write(t, ".sdd/config.yaml", f.read(t, ".sdd/config.yaml")+"embedding:\n  provider: ollama\n")
+			args := append([]string{"new", "--confidence", "high", "--skip-preflight"}, args...)
+			if result := f.run(t, append(args, "s", "tac", "# Broken embedding config signal\n\nA signal beside a broken embedding config.")...); result.err != nil {
+				t.Errorf("sdd new should not read the embedding config, got %v\n%s", result.err, result.stderr)
+			}
+		})
 	}
 }
 

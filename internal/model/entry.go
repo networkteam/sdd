@@ -292,6 +292,7 @@ type Entry struct {
 	Involvement []Involvement
 	Preflight   string    // "skipped" or "error" annotation from pre-flight validation
 	Attachments []string  // filenames: discovered from the co-located attachment directory on read, declared from staged handles at the write gate
+	Title       string    // headline naming the entry's subject: its body heading, or a generated title for an entry written without one
 	Summary     string    // LLM-generated summary: this entry + direct relationships
 	Warnings    []Warning // validation issues found during graph construction
 	// Embedded marks a base entry compiled into the sdd binary (base
@@ -380,10 +381,10 @@ func (e *Entry) IsTaskProcedure() bool {
 }
 
 // FirstSummarySentence returns the leading sentence of the entry's stored
-// summary, falling back to the body when no summary is stored — the
-// one-line micro-summary shared by show trees, brief entry lines, and
-// serve-side enumerations. A sentence ends at the first ". " or line
-// break, whichever comes first.
+// summary, falling back to the body after its title heading when no summary
+// is stored — the one-line micro-summary shared by show trees, brief entry
+// lines, and serve-side enumerations. A sentence ends at the first ". " or
+// line break, whichever comes first.
 func (e *Entry) FirstSummarySentence() string {
 	return FirstSentence(e.Summary, e.Content)
 }
@@ -392,7 +393,7 @@ func (e *Entry) FirstSummarySentence() string {
 func FirstSentence(summary, body string) string {
 	src := summary
 	if src == "" {
-		src = body
+		_, src, _ = BodyTitle(body)
 	}
 	src = strings.TrimSpace(src)
 	if i := strings.IndexByte(src, '\n'); i >= 0 {
@@ -449,6 +450,7 @@ type frontmatter struct {
 	Framing      yaml.Node         `yaml:"framing,omitempty"`
 	ServeBudget  int               `yaml:"serveBudget,omitempty"`
 	Preflight    string            `yaml:"preflight,omitempty"`
+	Title        string            `yaml:"title,omitempty"`
 	Summary      string            `yaml:"summary,omitempty"`
 }
 
@@ -535,6 +537,7 @@ func ParseEntry(filename, content string) (*Entry, error) {
 		FocusActors:  fm.FocusActors,
 		FocusWhen:    fm.FocusWhen,
 		Preflight:    fm.Preflight,
+		Title:        fm.Title,
 		Summary:      fm.Summary,
 		Content:      strings.TrimSpace(body),
 		Time:         idParts.Time,
@@ -776,6 +779,7 @@ func FormatFrontmatter(e *Entry) string {
 		FocusActors:  e.FocusActors,
 		FocusWhen:    e.FocusWhen,
 		Preflight:    e.Preflight,
+		Title:        e.Title,
 		Summary:      e.Summary,
 	}
 
@@ -888,15 +892,32 @@ func (e *Entry) LayerLabel() string {
 	return string(e.Layer)
 }
 
-// ShortContent returns content truncated to maxLen, preferring sentence boundaries.
-// Accumulates complete sentences up to the limit. If no sentence fits, accumulates words.
+// CaptureCommitMessage is the message of the commit that captures e. The
+// subject carries its type, layer and title, its title heading, or its
+// opening content where it has neither, so the history names what was
+// captured; the Entry trailer carries its ID, so `git log --grep` finds the
+// commit by entry.
+func (e *Entry) CaptureCommitMessage() string {
+	name := e.Title
+	if name == "" {
+		name = e.HeadingTitle()
+	}
+	if name == "" {
+		name = e.ShortContent(72)
+	}
+	return fmt.Sprintf("sdd: %s %s %s\n\nEntry: %s", e.TypeLabel(), e.LayerLabel(), name, e.ID)
+}
+
+// ShortContent returns the body after its title heading truncated to maxLen,
+// preferring sentence boundaries. Accumulates complete sentences up to the
+// limit. If no sentence fits, accumulates words.
 func (e *Entry) ShortContent(maxLen int) string {
 	return ShortText(e.Content, maxLen)
 }
 
 // ShortText is ShortContent over a body given as text.
 func ShortText(body string, maxLen int) string {
-	line := body
+	_, line, _ := BodyTitle(body)
 	if idx := strings.Index(line, "\n"); idx >= 0 {
 		line = line[:idx]
 	}

@@ -1063,6 +1063,7 @@ func (c *EntryConstruction) ValidateForWrite(g *Graph) (*Entry, []Finding) {
 	}
 	e.Warnings = nil
 	findings = append(findings, c.Validate(g)...)
+	findings = append(findings, c.RepeatedTitleFindings(g)...)
 	return e, findings
 }
 

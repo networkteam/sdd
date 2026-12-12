@@ -21,6 +21,7 @@ import (
 	"github.com/networkteam/sdd/internal/model"
 	sdd "github.com/networkteam/sdd/pkg/application"
 	"github.com/networkteam/sdd/pkg/llm"
+	"github.com/networkteam/sdd/pkg/llm/embed"
 	localadapter "github.com/networkteam/sdd/pkg/local"
 )
 
@@ -49,8 +50,10 @@ type GuideFinding struct {
 type LLMScript struct {
 	mu                sync.Mutex
 	calls             map[llm.Purpose]int
+	requests          map[llm.Purpose][]llm.Request
 	PreflightFindings []PreflightFinding
 	GuideFindings     []GuideFinding
+	Title             string
 	Summary           string
 }
 
@@ -61,18 +64,28 @@ func (s *LLMScript) Calls(purpose llm.Purpose) int {
 	return s.calls[purpose]
 }
 
+// Requests returns the requests the runner ran for the purpose, in order.
+func (s *LLMScript) Requests(purpose llm.Purpose) []llm.Request {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]llm.Request(nil), s.requests[purpose]...)
+}
+
 var scriptIdentity = llm.Identity{Provider: "proctest", Model: "scripted"}
 
 func (s *LLMScript) Run(_ context.Context, request llm.Request) (llm.Result, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.calls == nil {
-		s.calls = map[llm.Purpose]int{}
+		s.calls, s.requests = map[llm.Purpose]int{}, map[llm.Purpose][]llm.Request{}
 	}
 	s.calls[request.Purpose]++
+	s.requests[request.Purpose] = append(s.requests[request.Purpose], request)
 	switch request.Purpose {
 	case llm.PurposeSummarize:
-		return llm.Result{Text: s.Summary, Identity: scriptIdentity}, nil
+		return marshalAnswer(map[string]string{"title": s.Title, "summary": s.Summary})
+	case llm.PurposeTitle:
+		return marshalAnswer(map[string]string{"title": s.Title})
 	case llm.PurposePreflight:
 		return marshalFindings(s.PreflightFindings)
 	case llm.PurposeWritingGuide:
@@ -80,6 +93,42 @@ func (s *LLMScript) Run(_ context.Context, request llm.Request) (llm.Result, err
 	default:
 		return llm.Result{}, fmt.Errorf("proctest: unscripted LLM purpose %q", request.Purpose)
 	}
+}
+
+// Embedder is a fake embedder answering each text with the same unit vector
+// and recording it, or failing with Err.
+type Embedder struct {
+	Err   error
+	mu    sync.Mutex
+	texts []string
+}
+
+func (e *Embedder) Embed(_ context.Context, req embed.Request) (embed.Result, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.Err != nil {
+		return embed.Result{}, e.Err
+	}
+	e.texts = append(e.texts, req.Texts...)
+	vectors := make([][]float32, len(req.Texts))
+	for i := range vectors {
+		vectors[i] = []float32{1, 0, 0, 0}
+	}
+	return embed.Result{Vectors: vectors}, nil
+}
+
+func (e *Embedder) Fingerprint() string { return "fake/v1/4" }
+
+// Texts returns the texts embedded so far, in order.
+func (e *Embedder) Texts() []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return append([]string(nil), e.texts...)
+}
+
+func marshalAnswer(answer map[string]string) (llm.Result, error) {
+	output, err := json.Marshal(answer)
+	return llm.Result{Text: string(output), Identity: scriptIdentity}, err
 }
 
 func marshalFindings[F any](findings []F) (llm.Result, error) {
@@ -136,6 +185,8 @@ type config struct {
 	entries     []*model.Entry
 	branchDirs  map[string]string
 	finalizers  []sdd.MutationFinalizer
+	embedder    embed.Embedder
+	searchIndex sdd.SearchIndexStore
 }
 
 // Option configures NewWorld.
@@ -152,6 +203,11 @@ func WithEntries(entries ...*model.Entry) Option {
 
 // WithParticipant sets the resolved participant (default Christopher).
 func WithParticipant(name string) Option { return func(c *config) { c.participant = name } }
+
+// WithSearch sets up search by meaning over the embedder and index.
+func WithSearch(embedder embed.Embedder, index sdd.SearchIndexStore) Option {
+	return func(c *config) { c.embedder, c.searchIndex = embedder, index }
+}
 
 // WithFinalizers configures required completion after publication.
 func WithFinalizers(finalizers ...sdd.MutationFinalizer) Option {
@@ -301,10 +357,11 @@ func NewWorld(t *testing.T, opts ...Option) *World {
 	if err != nil {
 		t.Fatal(err)
 	}
-	script := &LLMScript{Summary: "A generated summary."}
+	script := &LLMScript{Title: "generated fixture title", Summary: "A generated summary."}
 	options := sdd.ProjectRuntimeOptions{
 		Project: sdd.ProjectRef{ID: "proctest"}, DefaultBranch: "main",
 		Graph: graph, LLM: script, Finalizers: cfg.finalizers,
+		Embedder: cfg.embedder, SearchIndex: cfg.searchIndex,
 	}
 	var dropped map[string]bool
 	if len(cfg.branchDirs) > 0 {
