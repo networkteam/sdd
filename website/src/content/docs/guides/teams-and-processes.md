@@ -120,4 +120,4 @@ Let information and knowledge flow freely, and look for the points where they do
 - **Sync.** Everyone pushes and pulls the graph by hand. Automatic sync is decided but not built.
 - **Forwarding.** Nothing notifies people when the graph needs them, so you forward entry IDs yourself. Notifications are planned.
 - **Who may decide what.** Nothing checks who may record which decision. Agree on it in the team. A [role](/sdd/reference/entry-kinds/#role) entry can state it, but nothing enforces it.
-- **Setup.** Everyone needs git, sdd and a coding agent on their machine. A hosted version is being built, so someone in a non-technical role only connects their agent to it over MCP. The [Vision](/sdd/vision/landscape/) marks where it stands.
+- **Setup.** Everyone needs git, sdd and a coding agent on their machine. A hosted version is in closed beta; with it, someone in a non-technical role only connects their agent over MCP. The [Vision](/sdd/vision/landscape/) marks where it stands.
