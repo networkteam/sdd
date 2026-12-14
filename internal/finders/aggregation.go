@@ -25,8 +25,8 @@ var groupableFields = []string{"kind", "layer", "type", "participant"}
 // Unknown fields produce a listed-valid-set error so users have a clear
 // recovery path, mirroring how unknown-function errors guide the user
 // to the known vocabulary.
-func groupBy(entries []*model.Entry, field string) ([]model.Group, error) {
-	extract, ok := fieldExtractor(field)
+func groupBy(g *model.Graph, entries []*model.Entry, field string) ([]model.Group, error) {
+	extract, ok := fieldExtractor(g, field)
 	if !ok {
 		return nil, fmt.Errorf("unknown field %q (known: %v)", field, groupableFields)
 	}
@@ -60,7 +60,7 @@ func groupBy(entries []*model.Entry, field string) ([]model.Group, error) {
 // switch on field-name inside groupBy's hot loop. Most fields are
 // single-valued (one key); participant is multi-valued — it returns the
 // entry's full participant list so co-authored entries bucket under each.
-func fieldExtractor(field string) (func(*model.Entry) []string, bool) {
+func fieldExtractor(g *model.Graph, field string) (func(*model.Entry) []string, bool) {
 	switch field {
 	case "kind":
 		return func(e *model.Entry) []string { return []string{string(e.Kind)} }, true
@@ -69,7 +69,7 @@ func fieldExtractor(field string) (func(*model.Entry) []string, bool) {
 	case "type":
 		return func(e *model.Entry) []string { return []string{string(e.Type)} }, true
 	case "participant":
-		return func(e *model.Entry) []string { return e.Participants }, true
+		return func(e *model.Entry) []string { return g.ParticipantGroups(e) }, true
 	default:
 		return nil, false
 	}

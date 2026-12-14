@@ -46,7 +46,7 @@ type FocusBlock struct {
 // "inherited from focus" cleanly without re-resolving per target.
 type FocusGroup struct {
 	Focus   *Entry
-	Actors  []string   // focus-level default actors (canonical-only)
+	Actors  []string   // focus-level default actors
 	When    *FocusWhen // focus-level default temporal scope
 	Targets []FocusTarget
 }

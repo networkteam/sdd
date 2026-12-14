@@ -38,7 +38,7 @@ func expandInvolvement(g *model.Graph, focuses []*model.Entry, scoreFn func(*mod
 	for _, focus := range focuses {
 		group := model.FocusGroup{
 			Focus:  focus,
-			Actors: focus.FocusActors,
+			Actors: g.ActorNames(focus, focus.FocusActors),
 			When:   focus.FocusWhen,
 		}
 		for _, inv := range focus.Involvement {
@@ -55,7 +55,7 @@ func expandInvolvement(g *model.Graph, focuses []*model.Entry, scoreFn func(*mod
 
 			row := model.FocusTarget{
 				Target:         target,
-				ResolvedActors: focus.ResolveActors(inv),
+				ResolvedActors: g.ActorNames(focus, focus.ResolveActors(inv)),
 				ActorsExplicit: inv.ActorsSet,
 				ResolvedWhen:   focus.ResolveWhen(inv),
 			}

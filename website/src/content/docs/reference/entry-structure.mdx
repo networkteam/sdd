@@ -88,9 +88,13 @@ The grade is about the evidence, not about how sure anyone feels. A fact needs s
 
 ## Participants
 
-The people whose reasoning shaped the entry, and the people who acknowledged its consequences, for example by agreeing to a decision. When the entry is questioned later, the dialogue returns to them. Attending a meeting is not taking part. The agent that drafted the entry is never listed.
+The people whose reasoning shaped the entry, and the people who acknowledged its consequences, for example by agreeing to a decision. When the entry is questioned later, the dialogue returns to them. Attending a meeting is not taking part. Omit the drafting agent when a person confirms the entry. An agent capturing on its own lists itself alone.
 
-Each person appears under the canonical name from their [actor](/sdd/reference/entry-kinds/#actor) entry. Someone without an actor entry yet appears under the name they are known by, and the graph's health check reports that name until their actor entry is recorded. When nobody else took part, the entry lists you alone.
+Capture resolves canonical names and aliases against [actors](/sdd/reference/entry-kinds/#actor) in this project and its dependencies. It writes the current canonical name and records the matched actor entry ID in `actor_ids`. The same map covers names in focus and involvement lists. A role uses a ref for its holder.
+
+A pin keeps the attribution when names change. Without a pin, reads resolve the stored name against the current graph. Ambiguous or undeclared names stay as written.
+
+Use `sdd actors resolve` to review matches on existing entries. You can apply the unambiguous matches together, choose different actors for entries that share a name or correct a pin. Preview the changes before confirming. The command keeps the original names.
 
 ## Topics
 
@@ -241,7 +245,7 @@ Some kinds carry fields of their own:
 
 - `intent` on a [directive](/sdd/reference/entry-kinds/#directive): `pending`, `guiding` or `settled`, the directive's posture.
 - `canonical` and `aliases` on an [actor](/sdd/reference/entry-kinds/#actor): the name the person is listed under in participants, and other names they go by.
-- `actor` on a [role](/sdd/reference/entry-kinds/#role): the canonical name of the person the role belongs to.
+- `actor` on a [role](/sdd/reference/entry-kinds/#role): the name of the person the role belongs to.
 - `actors`, `when` and `involvement` on a [focus](/sdd/reference/entry-kinds/#focus): who carries it, the period it covers, and the entries it advances, each with its own people and period where they differ.
 - `index` on a [fact](/sdd/reference/entry-kinds/#fact): a title and a topic under which agents find the fact before anyone asks for it.
 - `topics` on an [annotation](/sdd/reference/entry-kinds/#annotation): the labels it assigns to the entries it points at, or with `members` to some of them.

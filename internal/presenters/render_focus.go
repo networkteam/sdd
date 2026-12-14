@@ -79,6 +79,9 @@ func writeFocusTarget(w io.Writer, g *model.Graph, target model.FocusTarget, bri
 	}
 	fmt.Fprint(w, "  - ")
 	fmt.Fprintf(w, "{state: %s} ", target.State)
+	if target.ActorsExplicit && len(target.ResolvedActors) != 0 {
+		fmt.Fprintf(w, "{actors: %s} ", strings.Join(target.ResolvedActors, ", "))
+	}
 	// Inline a trimmed EntryLineWithScore — same shape as the as-list
 	// scored output so readers can compare across surfaces. The leading
 	// two-space indent from EntryLine collapses with our `  - ` prefix.

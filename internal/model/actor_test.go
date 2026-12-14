@@ -272,22 +272,12 @@ func TestLint_ParticipantCoverage_NoActorsSurfacesEverything(t *testing.T) {
 	}
 }
 
-func TestLint_AliasAmbiguity_FlagsCollision(t *testing.T) {
-	a1 := actorHelper("20260410-120000-s-prc-aaa", "Christopher", []string{"Chris"})
-	a2 := actorHelper("20260410-120100-s-prc-bbb", "Christian", []string{"Chris"})
-	g := NewGraph([]*Entry{a1, a2})
-	_ = g
-
-	flagged := 0
-	for _, a := range []*Entry{a1, a2} {
-		for _, w := range a.Warnings {
-			if w.Field == "aliases" && w.Value == "Chris" {
-				flagged++
-			}
-		}
-	}
-	if flagged != 2 {
-		t.Errorf("expected alias ambiguity on both actors, got %d", flagged)
+func TestAliasAmbiguity(t *testing.T) {
+	a := actorHelper("20260410-120000-s-prc-aaa", "Christopher", []string{"Chris"})
+	b := actorHelper("20260410-120100-s-prc-bbb", "Christian", []string{"Chris"})
+	g := NewGraph([]*Entry{a, b})
+	if len(g.ActorCandidates("Chris")) != 2 {
+		t.Fatal("shared alias must remain ambiguous")
 	}
 }
 

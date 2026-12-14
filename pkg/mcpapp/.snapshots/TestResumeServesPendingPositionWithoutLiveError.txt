@@ -31,11 +31,10 @@ framing: |
     20260818-110400-s-prc-asp process fact signal The aspiration kind records a decision on a perpetual direction the work is pulled toward — binding no single piece of work, judged as degree of alignment rather than pass or fail, argued into being between the people involved rather than derived from the record, one pull among several held in tension — and never completed, only retired by an evolved successor or an entry carrying why it stopped holding.
     20260818-110300-s-prc-foc process fact signal The focus kind records a decision naming what the project is advancing right now and who carries each piece — targets are existing entries whose content stays theirs, engagement is plural by design, and what the period sets down is the negotiated half only dialogue produces — ending superseded when priorities shift or closed by a done signal when the period ran its course, with no check arbitrating which.
     20260818-110200-s-prc-dsp process fact signal The activity kind records a commitment that one specific piece of work happens — its choosing already settled before the entry, its shape known from the plan it runs under, its references, or its own words — stating when it counts as finished and what it leaves behind, closed by the done that records the act.
-  (cut for size: kept 2493 of 4167 bytes — pull the rest: rank(by(date)):n(10):brief:as-list:name("Recent graph movement"))
+  (cut for size: kept 2493 of 3798 bytes — pull the rest: rank(by(date)):n(10):brief:as-list:name("Recent graph movement"))
 
-  Graph health: 2 warning(s), 0 unreadable entry/entries.
-  20260601-100000-s-tac-aaa: participant "Tester" does not match any actor canonical in the graph
-  20260704-120000-d-prc-tst: participant "Tester" does not match any actor canonical in the graph
+  Graph health: 1 warning(s), 0 unreadable entry/entries.
+  20260601-100000-s-tac-aaa: undeclared actor "Tester" (2 entries)
 instructions: |
   Session resumed: step position and collected evidence persist; the
   open_instances list carries each running instance's current serve — the

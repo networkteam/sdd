@@ -78,12 +78,12 @@ func (g *Graph) DerivedStatus(e *Entry) Status {
 // Actor is unresolved, return cascade-orphan; if its head is closed, return
 // cascade-closed-by that closer (resolved to its live head); otherwise active.
 func (g *Graph) deriveRoleStatus(role *Entry) Status {
-	chain := g.ChainForCanonical(role.Actor)
+	chain := g.ResolveRoleChain(role)
 	if chain == nil || chain.Head == nil {
 		return Status{Kind: StatusCascadeOrphan}
 	}
-	if ids := g.ClosedBy[chain.Head.ID]; len(ids) > 0 {
-		return Status{Kind: StatusCascadeClosedBy, By: g.ResolveRef(ids[0]).Head()}
+	if ids := chain.owner.ClosedBy[chain.Head.ID]; len(ids) > 0 {
+		return Status{Kind: StatusCascadeClosedBy, By: chain.owner.qualifyID(chain.owner.ResolveRef(ids[0]).Head())}
 	}
 	return Status{Kind: StatusActive}
 }

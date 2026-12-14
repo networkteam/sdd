@@ -555,7 +555,7 @@ func TestEntriesShipActorKindFact(t *testing.T) {
 	if fact.Summary == "" {
 		t.Error("actor fact has no summary; every reading surface needs one")
 	}
-	for _, want := range []string{"## Mechanics", "# Declaring a participant", "The canonical is the name already in use"} {
+	for _, want := range []string{"## Mechanics", "# Declaring a participant", "actor_ids", "Unresolved names stay as given"} {
 		if !strings.Contains(fact.Content, want) {
 			t.Errorf("actor fact body missing %q", want)
 		}

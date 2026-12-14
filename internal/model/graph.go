@@ -12,11 +12,13 @@ import (
 
 // Graph holds all entries and their reference indexes.
 type Graph struct {
-	Entries      []*Entry
-	ByID         map[string]*Entry
-	RefsTo       map[string][]string // reverse index: entry ID -> IDs that reference it
-	ClosedBy     map[string][]string // reverse index: entry ID -> IDs that close it
-	SupersededBy map[string][]string // reverse index: entry ID -> IDs that supersede it
+	actorWarnings map[string][]Warning
+	actors        actorIndex
+	Entries       []*Entry
+	ByID          map[string]*Entry
+	RefsTo        map[string][]string // reverse index: entry ID -> IDs that reference it
+	ClosedBy      map[string][]string // reverse index: entry ID -> IDs that close it
+	SupersededBy  map[string][]string // reverse index: entry ID -> IDs that supersede it
 	// crossRefsTo is the reverse index of refs to other repos' entries:
 	// cross-repo ID -> IDs in this graph that reference it.
 	crossRefsTo map[string][]string
@@ -134,6 +136,7 @@ func NewGraphWithLoadIssues(entries []*Entry, issues []LoadIssue) *Graph {
 	})
 
 	// Validate all entries and populate warnings
+	g.actors = indexActors(g, nil)
 	g.validate()
 
 	return g
@@ -261,7 +264,7 @@ func (g *Graph) RecentInsights(n int) []*Entry {
 func (g *Graph) AllParticipants() []string {
 	seen := make(map[string]struct{})
 	for _, e := range g.Entries {
-		for _, p := range e.Participants {
+		for _, p := range g.ActorNames(e, e.Participants) {
 			if p == "" {
 				continue
 			}
@@ -367,7 +370,7 @@ func (g *Graph) Filter(f GraphFilter) []*Entry {
 			len(f.Types) > 0 && !slices.Contains(f.Types, e.Type),
 			len(f.Layers) > 0 && !slices.Contains(f.Layers, e.Layer),
 			len(f.Kinds) > 0 && !slices.Contains(f.Kinds, e.Kind),
-			len(f.Participants) > 0 && !slices.ContainsFunc(e.Participants, func(p string) bool { return slices.Contains(f.Participants, p) }),
+			len(f.Participants) > 0 && !g.matchesParticipant(e, f.Participants),
 			!f.CreatedAfter.IsZero() && !e.Time.After(f.CreatedAfter),
 			!f.CreatedBefore.IsZero() && !e.Time.Before(f.CreatedBefore),
 			len(f.Statuses) > 0 && !slices.Contains(f.Statuses, g.DerivedStatus(e).Kind):
@@ -827,10 +830,7 @@ func (g *Graph) validate() {
 	for _, e := range g.Entries {
 		ValidateEntry(e, g)
 	}
-	validateActorInvariant(g)
-	validateRoleOrphans(g)
-	validateParticipantCoverage(g)
-	validateAliasAmbiguity(g)
+	g.validateActors()
 	validateSupersedeForks(g)
 	validateProcedureInvariant(g)
 	validateProcedureForks(g)
@@ -886,16 +886,6 @@ func validateSupersedeForks(g *Graph) {
 	}
 }
 
-// validateActorInvariant enforces the write-once-across-chains invariant
-// per plan d-cpt-d34 AC 12 for actor canonicals.
-func validateActorInvariant(g *Graph) {
-	var chains []*CanonicalChain
-	for _, c := range g.ActorChains() {
-		chains = append(chains, &c.CanonicalChain)
-	}
-	flagCanonicalReuse(chains, "actor-identity chains")
-}
-
 // flagCanonicalReuse warns on every entry whose canonical more than one of
 // the chains has held. Defense-in-depth against race conditions or
 // validator bypass — the pre-flight mechanical check is the first line.
@@ -915,111 +905,6 @@ func flagCanonicalReuse(chains []*CanonicalChain, noun string) {
 					Message: fmt.Sprintf("canonical %q appears in %d %s (write-once invariant violated)", e.Canonical, n, noun),
 				})
 			}
-		}
-	}
-}
-
-// validateRoleOrphans flags role decisions whose Actor canonical does not
-// resolve to any actor-identity chain's canonical history per plan d-cpt-d34
-// AC 13. Distinct from the normal-case cascade: the cascade derives-closes
-// roles automatically when a chain retires; the orphan lint catches entries
-// that shouldn't exist in a healthy graph (direct edits, validator bypass,
-// corruption).
-func validateRoleOrphans(g *Graph) {
-	for _, e := range g.Entries {
-		if !e.IsRole() {
-			continue
-		}
-		actor := strings.TrimSpace(e.Actor)
-		if actor == "" {
-			continue // already flagged by validateRoleFrontmatter
-		}
-		if g.ChainForCanonical(actor) != nil {
-			continue
-		}
-		e.Warnings = append(e.Warnings, Warning{
-			Field:   "actor",
-			Value:   actor,
-			Message: fmt.Sprintf("role actor %q does not match any actor-identity chain's canonical history (orphan role)", actor),
-		})
-	}
-}
-
-// validateParticipantCoverage surfaces every distinct participant name in
-// the graph that does not match any actor canonical per plan d-cpt-d34
-// AC 10. The match set is every canonical in every actor-identity chain's
-// history — active or retired. A retired chain still uniquely owns its
-// canonicals (write-once across chains), so a participant whose name
-// resolves to a closed chain is still known to the graph; only truly
-// unregistered names surface. This differs from the pre-flight mechanical
-// check (AC 6), which filters to active-head canonicals because capture
-// time is about currency, not existence.
-//
-// Unlike pre-flight, lint has no grace mode: an all-historical graph
-// with no actor signals is exactly the state AC 10 exists to surface —
-// the warnings drive the bootstrap-playbook dialogue that captures the
-// actors. The warning attaches to each entry listing the unresolved
-// name so lint output clusters naturally by offending entry.
-func validateParticipantCoverage(g *Graph) {
-	known := make(map[string]struct{})
-	for _, chain := range g.ActorChains() {
-		for _, c := range chain.CanonicalHistory {
-			known[c] = struct{}{}
-		}
-	}
-	for _, e := range g.Entries {
-		// Embedded base entries ship with the binary and must stay valid in
-		// any project graph; actor canonicals are a project-local namespace,
-		// so coverage doesn't apply to them.
-		if e.Embedded {
-			continue
-		}
-		for _, p := range e.Participants {
-			if p == "" {
-				continue
-			}
-			if _, ok := known[p]; ok {
-				continue
-			}
-			e.Warnings = append(e.Warnings, Warning{
-				Field:   "participants",
-				Value:   p,
-				Message: fmt.Sprintf("participant %q does not match any actor canonical in the graph", p),
-			})
-		}
-	}
-}
-
-// validateAliasAmbiguity flags aliases that appear on more than one active
-// actor signal per plan d-cpt-d34 AC 11. Informational: flags the actor
-// entries whose aliases collide so the read side (mining, dialogue
-// comprehension) knows to disambiguate from context.
-func validateAliasAmbiguity(g *Graph) {
-	active := g.ActiveActorHeads()
-	// Map alias → list of actor entry IDs that declare it.
-	owners := make(map[string][]string)
-	for _, a := range active {
-		for _, alias := range a.Aliases {
-			alias = strings.TrimSpace(alias)
-			if alias == "" {
-				continue
-			}
-			owners[alias] = append(owners[alias], a.ID)
-		}
-	}
-	for alias, ids := range owners {
-		if len(ids) < 2 {
-			continue
-		}
-		for _, a := range active {
-			if !slices.Contains(ids, a.ID) {
-				continue
-			}
-			a.Warnings = append(a.Warnings, Warning{
-				Field:   "aliases",
-				Value:   alias,
-				Message: fmt.Sprintf("alias %q is also declared by %d other active actor(s) — read-side disambiguation required", alias, len(ids)-1),
-			})
 		}
 	}
 }
@@ -1055,6 +940,7 @@ func validateEdges(e *Entry, g *Graph) {
 // caller to carry forward; its Warnings stay empty.
 func (c *EntryConstruction) ValidateForWrite(g *Graph) (*Entry, []Finding) {
 	e := c.Entry()
+	g.PinActors(e)
 	validateEdges(e, g)
 	validateAttachmentLinks(e)
 	findings := make([]Finding, 0, len(e.Warnings))
@@ -1152,6 +1038,10 @@ func validateCloses(e *Entry, g *Graph) {
 		// A settled directive is born terminal and carries no closing edge.
 		// Reject any attempt to close one regardless of the closer's type —
 		// supersession is the only way to retire it (see DerivedStatus).
+		if target.IsActor() && e.Kind != KindDirective {
+			e.Warnings = append(e.Warnings, Warning{Field: "closes", Value: id, Message: "only a directive may retire an actor"})
+			continue
+		}
 		if target.IsSettled() {
 			e.Warnings = append(e.Warnings, Warning{
 				Field:   "closes",
@@ -1197,6 +1087,15 @@ func validateSupersedes(e *Entry, g *Graph) {
 			continue // already reported by validateIDRefs
 		}
 
+		if target.IsActor() && !e.IsActor() {
+			e.Warnings = append(e.Warnings, Warning{Field: "supersedes", Value: id, Message: "only an actor may supersede an actor"})
+		}
+		if target.IsRole() {
+			a, b := g.ResolveRoleChain(e), g.ResolveRoleChain(target)
+			if a == nil || a != b {
+				e.Warnings = append(e.Warnings, Warning{Field: "supersedes", Value: id, Message: "only a role for the same actor may supersede a role"})
+			}
+		}
 		if target.Override == OverrideClosed {
 			e.Warnings = append(e.Warnings, Warning{
 				Field:   "supersedes",

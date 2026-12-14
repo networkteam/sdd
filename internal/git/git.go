@@ -241,3 +241,16 @@ func errExitCode(err error) int {
 	}
 	return -1
 }
+
+// CheckCleanPaths guards a bulk commit against including edits to the same files.
+func (CLI) CheckCleanPaths(ctx context.Context, paths ...string) error {
+	args := append([]string{"status", "--porcelain", "--"}, paths...)
+	out, err := exec.CommandContext(ctx, "git", args...).Output()
+	if err != nil {
+		return fmt.Errorf("checking entry paths: %w", err)
+	}
+	if len(out) != 0 {
+		return fmt.Errorf("cannot commit pins over local edits:\n%s", out)
+	}
+	return nil
+}

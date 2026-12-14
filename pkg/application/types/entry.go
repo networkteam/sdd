@@ -14,13 +14,13 @@ type Warning struct {
 
 // Involvement is one entry in a kind: focus decision's involvement: list.
 // Required: Target (entry ID this involvement is about). Optional: Actors
-// (canonical-only; per-involvement override of focus-level default — explicit
+// (per-involvement override of focus-level default — explicit
 // empty list means "deliberately unattributed / pull-available", distinct
 // from the unset case which inherits the focus-level default). Optional:
 // When (per-involvement temporal scope override).
 type Involvement struct {
 	Target string
-	// Actors carries canonical-only names. Distinguishing "unset" (inherit
+	// Distinguishing "unset" (inherit
 	// focus-level default) from "explicit empty" (deliberately
 	// pull-available) requires the ActorsSet field; YAML's natural decoding
 	// merges both into a nil slice, so we capture the distinction at

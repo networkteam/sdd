@@ -32,11 +32,7 @@ type GraphSource struct {
 // NewGraphSource builds a memoizing source over dir. Held by long-lived readers
 // (the engine session); one-shot readers use CurrentGraph.
 //
-// The loaded graph is assembled into a model.MultiGraph here — the single
-// insertion point for cross-repo reads. Member graphs load lazily from the
-// caches of the dependency closure (pure reads; clone/pull side effects run
-// in handlers that invalidate this source), so a graph with no cross-repo
-// touch pays nothing.
+// Actor names can refer to any cached dependency without a cross-repo ref.
 func (f *Finder) NewGraphSource(dir string) *GraphSource {
 	return &GraphSource{load: func() (*model.Graph, error) {
 		g, err := f.LoadGraph(dir)
@@ -47,7 +43,14 @@ func (f *Finder) NewGraphSource(dir string) *GraphSource {
 		if err != nil {
 			return nil, err
 		}
-		model.NewMultiGraph(g, deps, f.memberGraphLoader())
+		multi := model.NewMultiGraph(g, deps, f.memberGraphLoader())
+		if len(deps) > 0 {
+			if err := multi.IncludeActors(f.cfg.RepoID, func(repo model.RepoID) ([]model.RepoID, error) {
+				return f.DeclaredDependencies(context.Background(), repo)
+			}, nil); err != nil {
+				return nil, err
+			}
+		}
 		return g, nil
 	}}
 }

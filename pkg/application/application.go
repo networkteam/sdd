@@ -208,7 +208,11 @@ func (a *Application) View(ctx context.Context, identity RequestIdentity, projec
 	}
 	defer selected.releaseInto(&err)
 	runtime = selected.runtime
-	return a.viewFromSnapshot(ctx, identity, runtime, selected.snapshot, request)
+	snapshot, err := a.snapshotWithDependencyPolicy(ctx, identity, runtime, selected.snapshot, false)
+	if err != nil {
+		return ViewResult{}, err
+	}
+	return a.viewFromSnapshot(ctx, identity, runtime, snapshot, request)
 }
 
 func (a *Application) viewFromSnapshot(ctx context.Context, identity RequestIdentity, runtime *ProjectRuntime, snapshot *Snapshot, request ViewRequest) (ViewResult, error) {
@@ -253,7 +257,7 @@ func (a *Application) viewFromSnapshot(ctx context.Context, identity RequestIden
 		presenters.RenderView(&rendered, memberResult)
 	}
 	// When a participant filter matched nothing, name the participants the
-	// local graph knows: participant() is an exact canonical match, so an
+	// local graph knows: participant() resolves names, so an
 	// empty result usually means a wrong spelling rather than genuinely no
 	// work. Only the local graph's names are offered (the useful hint).
 	var knownParticipants []string
@@ -343,7 +347,11 @@ func (a *Application) Search(ctx context.Context, identity RequestIdentity, proj
 	}
 	defer selected.releaseInto(&err)
 	runtime = selected.runtime
-	snapshot := selected.snapshot
+	snapshot, err := a.snapshotWithDependencyPolicy(ctx, identity, runtime, selected.snapshot, false)
+	if err != nil {
+		return SearchResult{}, err
+	}
+	selected.snapshot = snapshot
 	filter, err := graphFilter(request.Filter)
 	if err != nil {
 		return SearchResult{}, err
@@ -496,6 +504,11 @@ func renderParticipantNames(local string, graph *model.Graph) string {
 		}
 		lines = append(lines, line)
 	}
+	for _, participant := range graph.AllParticipants() {
+		if len(graph.ActorCandidates(participant)) == 0 {
+			lines = append(lines, "- "+participant+" (undeclared)")
+		}
+	}
 	return strings.Join(lines, "\n")
 }
 
@@ -639,7 +652,8 @@ func (a *Application) snapshotWithDependencyPolicy(ctx context.Context, identity
 	if err != nil {
 		return nil, err
 	}
-	local := model.NewGraph(append([]*model.Entry(nil), base.graph.Entries...))
+	local := base.graph.Detached()
+	children := map[RepoID][]RepoID{}
 	type memberResult struct {
 		graph *model.Graph
 		err   error
@@ -654,7 +668,7 @@ func (a *Application) snapshotWithDependencyPolicy(ctx context.Context, identity
 		selected, readErr := acquireSnapshotForReadBranch(ctx, dependency, "")
 		if readErr != nil {
 			var cleanup *snapshotReleaseError
-			if requireSources || errors.As(readErr, &cleanup) {
+			if requireSources || ctx.Err() != nil || errors.As(readErr, &cleanup) {
 				return nil, readErr
 			}
 			// A write's existing ref validation decides whether an unavailable
@@ -662,16 +676,15 @@ func (a *Application) snapshotWithDependencyPolicy(ctx context.Context, identity
 			members[repoID] = memberResult{err: dependencyUnavailable()}
 			continue
 		}
-		members[repoID] = memberResult{graph: model.NewGraph(append([]*model.Entry(nil), selected.snapshot.graph.Entries...))}
+		members[repoID] = memberResult{graph: selected.snapshot.graph.Detached()}
+		children[repoID] = selected.runtime.options.Dependencies
 		selected.releaseInto(&readErr)
 		if readErr != nil {
 			return nil, readErr
 		}
 	}
-	// The direct dependencies load eagerly above; a repo further out in the
-	// closure loads on first use, when a cross-repo ID names it.
 	var reach *horizon
-	model.NewMultiGraph(local, append([]RepoID(nil), runtime.options.Dependencies...), func(repoID RepoID) (*model.Graph, error) {
+	multi := model.NewMultiGraph(local, append([]RepoID(nil), runtime.options.Dependencies...), func(repoID RepoID) (*model.Graph, error) {
 		if member, ok := members[repoID]; ok {
 			return member.graph, member.err
 		}
@@ -688,13 +701,21 @@ func (a *Application) snapshotWithDependencyPolicy(ctx context.Context, identity
 		}
 		view, err := reach.view(dependency, "")
 		if err != nil {
-			if requireSources {
+			var cleanup *snapshotReleaseError
+			if ctx.Err() != nil || errors.As(err, &cleanup) {
 				return nil, err
 			}
 			return nil, dependencyUnavailable()
 		}
-		return model.NewGraph(append([]*model.Entry(nil), view.snapshot.graph.Entries...)), nil
+		children[repoID] = view.runtime.options.Dependencies
+		return view.snapshot.graph.Detached(), nil
 	})
+	if err := multi.IncludeActors(RepoID(runtime.options.Project.ID), func(repo RepoID) ([]RepoID, error) { return children[repo], nil }, func(err error) bool {
+		var e *ApplicationError
+		return errors.As(err, &e) && e.Code == ErrorProjectUnavailable
+	}); err != nil {
+		return nil, err
+	}
 	clone := *base
 	clone.graph = local
 	// The finder is the read authority, so rewrap it around the cross-graph

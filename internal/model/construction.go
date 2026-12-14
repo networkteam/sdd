@@ -27,6 +27,7 @@ type EntryConstruction struct {
 	Supersedes   []string
 	Closes       []string
 	Participants []string
+	ActorIDs     map[string]string
 	Confidence   string
 	// Topics carries inline topic labels — valid on any non-annotation kind.
 	// Annotation topic assignments live on the Annotation block instead.
@@ -197,6 +198,7 @@ func ConstructFromEntry(e *Entry) (*EntryConstruction, []Finding) {
 		Supersedes:   e.Supersedes,
 		Closes:       e.Closes,
 		Participants: e.Participants,
+		ActorIDs:     e.ActorIDs,
 		Confidence:   e.Confidence,
 		Topics:       e.Topics,
 		Body:         e.Content,
@@ -302,6 +304,7 @@ func (c *EntryConstruction) Entry() *Entry {
 		Supersedes:   c.Supersedes,
 		Closes:       c.Closes,
 		Participants: c.Participants,
+		ActorIDs:     c.ActorIDs,
 		Confidence:   c.Confidence,
 		Topics:       c.Topics,
 		Content:      c.Body,
@@ -381,12 +384,12 @@ func (c *EntryConstruction) Validate(g *Graph) []Finding {
 				switch {
 				case strings.TrimSpace(alias) == "":
 					add("aliases", fmt.Sprintf("aliases[%d]", i), fmt.Sprintf("aliases[%d]: empty alias", i))
-				case alias == c.Actor.Canonical:
+				case actorKey(alias) == actorKey(c.Actor.Canonical):
 					add("aliases", alias, fmt.Sprintf("alias %q duplicates the canonical", alias))
-				case seen[alias]:
+				case seen[actorKey(alias)]:
 					add("aliases", alias, fmt.Sprintf("duplicate alias %q", alias))
 				}
-				seen[alias] = true
+				seen[actorKey(alias)] = true
 			}
 		}
 	}

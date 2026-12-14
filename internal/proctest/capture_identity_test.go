@@ -1,7 +1,3 @@
-// Capture behavior for the identity kinds: actor and role flow through the
-// shared capture procedure without the refs+topics the gate demands of
-// ordinary kinds, playback renders the identity fields, and a role's bound
-// actor must resolve. Ported from internal/engine.
 package proctest_test
 
 import (
@@ -14,9 +10,6 @@ import (
 
 const identityActorID = "20260601-100000-s-prc-act"
 
-// newIdentityWorld is newCaptureWorld plus one actor (canonical
-// "Christopher"), so role captures resolve and participantsCanonical leaves
-// grace mode with the resolved participant still valid.
 func newIdentityWorld(t *testing.T, connID string) (*proctest.World, *proctest.Session) {
 	t.Helper()
 	entries := append(captureFixtureEntries(), &model.Entry{
@@ -30,9 +23,6 @@ func newIdentityWorld(t *testing.T, connID string) (*proctest.World, *proctest.S
 	return world, session
 }
 
-// actorDraft drafts a NEW actor: the real write gate blocks reusing an
-// existing chain's canonical (actor-canonical-reused), so unlike the engine
-// fixture the drafted identity must be distinct from the fixture actor.
 func actorDraft() map[string]any {
 	return map[string]any{
 		"body":        "Maria is CEO of networkteam with a full-stack background — the identity she brings from outside this project.",
@@ -110,24 +100,32 @@ func TestCapture_ActorMalformedAliasStalls(t *testing.T) {
 }
 
 func TestCapture_RoleGateResolvesBoundActor(t *testing.T) {
-	_, session := newIdentityWorld(t, "identity-role")
+	world, session := newIdentityWorld(t, "identity-role")
 	serve := session.Start(t, "capture", nil)
 	serve = session.Report(t, serve.Instance, roleDraft())
 	proctest.RequireStep(t, serve, "playback")
 	if !strings.Contains(serve.Instructions, "roleActor: Christopher") {
 		t.Errorf("playback draft block should carry the bound actor, got %q", serve.Instructions)
 	}
+	entry := confirmCapture(t, world, session, serve.Instance)
+	if len(entry.Refs) != 1 || entry.Refs[0].ID != identityActorID {
+		t.Fatalf("role pin = %v", entry.Refs)
+	}
 }
 
-func TestCapture_RoleUnresolvableActorBlocks(t *testing.T) {
-	_, session := newIdentityWorld(t, "identity-ghost-actor")
+func TestCapture_RoleUnresolvableActor(t *testing.T) {
+	world, session := newIdentityWorld(t, "identity-ghost-actor")
 	serve := session.Start(t, "capture", nil)
 	draft := roleDraft()
 	draft["roleActor"] = "Ghost"
 	serve = session.Report(t, serve.Instance, draft)
-	proctest.RequireStep(t, serve, "assemble")
-	if !hasDiagnostic(serve, "roleActor does not name an actor known to the graph") {
-		t.Fatalf("diagnostics = %v, want the roleActorResolves message", serve.Diagnostics)
+	proctest.RequireStep(t, serve, "playback")
+	if !strings.Contains(serve.Instructions, "Ghost is undeclared") {
+		t.Fatal(serve.Instructions)
+	}
+	entry := confirmCapture(t, world, session, serve.Instance)
+	if entry.Actor != "Ghost" || len(entry.Refs) != 0 {
+		t.Fatalf("unresolved role: %+v", entry)
 	}
 }
 
