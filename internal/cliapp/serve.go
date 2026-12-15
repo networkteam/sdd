@@ -32,7 +32,7 @@ import (
 	mcpserver "github.com/networkteam/sdd/pkg/mcpapp"
 )
 
-func serveCmd() *cli.Command {
+func serveCmd(updates updateSource) *cli.Command {
 	return &cli.Command{
 		Name:  "serve",
 		Usage: "Run the workflow MCP server: dialogue-loop tools over stdio or HTTP",
@@ -83,6 +83,13 @@ func serveCmd() *cli.Command {
 				return err
 			}
 			collectSessions(ctx, application, retention)
+			checker, err := updates.checker()
+			if err != nil {
+				return err
+			}
+			checkCtx, stopCheck := context.WithCancel(ctx)
+			defer stopCheck()
+			go checker.Run(checkCtx)
 
 			transport := cmd.String("transport")
 			srv, err := mcpserver.New(mcpserver.Options{SearchSyncMode: sdd.SearchSyncAll,
@@ -90,6 +97,7 @@ func serveCmd() *cli.Command {
 				LocalIdentity: identity,
 				LocalClient:   transport == "stdio",
 				Version:       cmd.Root().Version,
+				Updates:       checker,
 			})
 			if err != nil {
 				return err

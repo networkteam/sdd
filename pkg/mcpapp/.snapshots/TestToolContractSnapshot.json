@@ -239,6 +239,10 @@
           "description": "available retrieval modes: text or vector,text",
           "type": "string"
         },
+        "update": {
+          "description": "a newer SDD release and how to upgrade; tell the user",
+          "type": "string"
+        },
         "version": {
           "type": "string"
         }

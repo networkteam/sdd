@@ -38,6 +38,12 @@ type Options struct {
 	Reader    io.Reader
 	Writer    io.Writer
 	ErrWriter io.Writer
+	// UpdateTap is the Homebrew tap whose cask names the latest release;
+	// empty turns the update check off.
+	UpdateTap string
+	// Executable is the running binary's resolved path; empty resolves it
+	// from the process.
+	Executable string
 }
 
 // resolveLLMConfig builds the effective LLMConfig for a command from the
@@ -302,6 +308,7 @@ func New(options Options) *cli.Command {
 	if options.Version == "" {
 		options.Version = "dev"
 	}
+	updates := updateSource{version: options.Version, tap: model.UpdateTap(options.UpdateTap), executable: options.Executable}
 
 	app := &cli.Command{
 		Name:           "sdd",
@@ -380,7 +387,7 @@ func New(options Options) *cli.Command {
 		},
 		Commands: []*cli.Command{
 			initCmd(),
-			infoCmd(),
+			infoCmd(updates),
 			configCmd(),
 			showCmd(),
 			viewCmd(),
@@ -392,7 +399,7 @@ func New(options Options) *cli.Command {
 			summarizeCmd(),
 			indexCmd(),
 			searchCmd(),
-			serveCmd(),
+			serveCmd(updates),
 			sessionsCmd(),
 			syncCmd(),
 			repoCmd(),
@@ -423,7 +430,7 @@ func loadGraph(cmd *cli.Command) (*model.Graph, error) {
 	return f.CurrentGraph(dir)
 }
 
-func infoCmd() *cli.Command {
+func infoCmd(updates updateSource) *cli.Command {
 	return &cli.Command{
 		Name:  "info",
 		Usage: "Show session framing — participant, language, search capability",
@@ -436,7 +443,15 @@ func infoCmd() *cli.Command {
 			if err != nil {
 				return err
 			}
-			presenters.RenderInfo(cmd.Writer, result)
+			checker, err := updates.checker()
+			if err != nil {
+				return err
+			}
+			err = checker.Load()
+			if err != nil {
+				return err
+			}
+			presenters.RenderInfo(cmd.Writer, result, checker.Notice())
 			return nil
 		},
 	}
