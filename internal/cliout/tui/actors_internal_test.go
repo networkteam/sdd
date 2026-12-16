@@ -33,7 +33,7 @@ func reviewFixture(width int) *pinReview {
 func TestActorReviewSeparatesRecordedNamesAndActor(t *testing.T) {
 	m := reviewFixture(80)
 	screen := m.screen()
-	if !strings.HasPrefix(m.View().Content, "Pin actors to names\n") || strings.Join(strings.Fields(screen.columns), " ") != "Recorded names Actor Entries" {
+	if !strings.HasPrefix(m.View().Content, "Pin actors to names\n") || strings.Join(strings.Fields(screen.columns), " ") != "RECORDED NAMES ACTOR ENTRIES" {
 		t.Fatal(m.View().Content)
 	}
 	check := func(want string) {
@@ -41,7 +41,7 @@ func TestActorReviewSeparatesRecordedNamesAndActor(t *testing.T) {
 		s := m.screen()
 		lines := strings.Split(ansi.Strip(s.row(0)), "\n")
 		row := []rune(lines[len(lines)-1])
-		names, actor := strings.Index(s.columns, "Recorded names"), strings.Index(s.columns, "Actor")
+		names, actor := strings.Index(s.columns, "RECORDED NAMES"), strings.Index(s.columns, "ACTOR")
 		if strings.TrimSpace(string(row[names:actor])) != want || strings.Join(strings.Fields(string(row[actor:])), " ") != "Benno 2" {
 			t.Fatal(m.View().Content)
 		}
@@ -73,7 +73,7 @@ func TestActorReviewRecordedNameAndEntryColumns(t *testing.T) {
 		m.Update(tea.WindowSizeMsg{Width: width, Height: 20})
 		s := m.screen()
 		row := []rune(ansi.Strip(s.row(0)))
-		for column, value := range map[string]string{"Date": "01 Jan", "Entry": "Decis", "Actor": "Alex"} {
+		for column, value := range map[string]string{"DATE": "01 Jan", "ENTRY": "Decis", "ACTOR": "Alex"} {
 			pos := strings.Index(s.columns, column)
 			if pos < 0 || !strings.HasPrefix(string(row[pos:]), value) {
 				t.Fatal(m.View().Content)
@@ -118,6 +118,98 @@ func TestActorActionsKeepPosition(t *testing.T) {
 	after := m.View().Content
 	if !strings.Contains(before, "Alex") || strings.Index(before, "[ Commit") != strings.Index(after, "[ Commit") {
 		t.Fatalf("buttons moved or names hidden:\n%s\n%s", before, after)
+	}
+}
+
+func TestActorReviewScrollAcrossGroups(t *testing.T) {
+	var docs []*sddmodel.Entry
+	for i := range 40 {
+		name := fmt.Sprintf("Name %02d", i)
+		add := func(suffix string) {
+			docs = append(docs, &sddmodel.Entry{
+				ID:   fmt.Sprintf("20261201-100000-s-prc-%02d%s", i, suffix),
+				Type: sddmodel.TypeSignal, Kind: sddmodel.KindActor, Canonical: name + " " + suffix, Aliases: []string{name},
+			})
+		}
+		add("a")
+		if i >= 20 {
+			add("b")
+		}
+		docs = append(docs, &sddmodel.Entry{ID: fmt.Sprintf("20261202-100000-s-tac-%02dx", i), Participants: []string{name}})
+	}
+	g := sddmodel.NewGraph(docs)
+	m := newPinReview(g.ReviewPins(), finders.New(finders.Options{}).OnGraph(g).Show)
+	m.plain = true
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 20})
+	first := m.View().Content
+	start := m.screen().window()
+	if start.first != 0 || start.end < 2 || !strings.Contains(first, "1/40") {
+		t.Fatal(first)
+	}
+	m.Update(key(tea.KeyPgDown))
+	if m.index != start.end || m.top != start.end {
+		t.Fatal(m.View().Content)
+	}
+	m.Update(key(tea.KeyPgUp))
+	if m.View().Content != first {
+		t.Fatal(m.View().Content)
+	}
+	for i := range 40 {
+		frame := m.View().Content
+		lines := strings.Split(frame, "\n")
+		if len(lines) != 20 || !strings.Contains(lines[17], "Commit 20 pins") || !strings.Contains(frame, fmt.Sprintf("Name %02d", i)) {
+			t.Fatal(frame)
+		}
+		if i < start.end && m.top != 0 {
+			t.Fatal("list moved before cursor reached edge")
+		}
+		for j, line := range lines {
+			if line == "One matching actor" || line == "Several matching actors" {
+				if j+3 >= len(lines) || !strings.Contains(lines[j+1], "RECORDED NAMES") || !strings.HasPrefix(lines[j+2], "──") || !strings.Contains(lines[j+3], "Name") {
+					t.Fatal(frame)
+				}
+			}
+		}
+		if i == 20 {
+			if strings.Count(frame, "RECORDED NAMES") != 2 || !strings.Contains(frame, "›     Name 20") {
+				t.Fatal(frame)
+			}
+			m.Update(key(tea.KeyEnter))
+			m.Update(key(tea.KeyEscape))
+			if m.View().Content != frame {
+				t.Fatal("return lost viewport")
+			}
+		}
+		if i == 39 && (strings.Contains(frame, "One matching actor") || !strings.Contains(frame, "Several matching actors")) {
+			t.Fatal(frame)
+		}
+		m.Update(key(tea.KeyDown))
+	}
+	if m.focus != commitFocus {
+		t.Fatal(m.View().Content)
+	}
+	m.Update(key(tea.KeyUp))
+	m.Update(key(tea.KeyHome))
+	if m.View().Content != first {
+		t.Fatal(m.View().Content)
+	}
+}
+
+func TestActorReviewPagesCountWrappedRows(t *testing.T) {
+	s := reviewScreen{width: 40, height: 10, count: 18, title: "Pick an actor", footer: "Esc Back", row: func(i int) string {
+		return fmt.Sprintf("Candidate %d\n  detail", i)
+	}}
+	w := s.window()
+	if w.end != 3 {
+		t.Fatal(w)
+	}
+	s.top, s.index = s.page(true)
+	if s.top != 3 || s.index != 3 {
+		t.Fatal(s.window())
+	}
+	s.top, s.index = s.page(false)
+	if s.top != 0 || s.index != 0 {
+		t.Fatal(s.window())
 	}
 }
 

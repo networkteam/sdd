@@ -29,19 +29,20 @@ const (
 )
 
 type position struct {
-	page  pinPage
-	index int
+	page       pinPage
+	index, top int
 }
 
 type pinReview struct {
-	show    ShowEntries
-	err     error
-	review  sddmodel.PinReview
-	groups  []sddmodel.PinGroup
-	labels  map[string]string
-	targets []string
-	marked  map[int]bool
-	stack   []position
+	show                  ShowEntries
+	err                   error
+	review                sddmodel.PinReview
+	groups                []sddmodel.PinGroup
+	nameLimit, actorLimit int
+	labels                map[string]string
+	targets               []string
+	marked                map[int]bool
+	stack                 []position
 	position
 	rows          []int
 	choices       []string
@@ -77,6 +78,7 @@ func newPinReview(review sddmodel.PinReview, show ShowEntries) *pinReview {
 		m.page = correction
 	} else {
 		m.groups = review.Groups()
+		m.measureGroups()
 	}
 	for _, r := range review.Rows {
 		m.targets = append(m.targets, cmp.Or(r.Pin, r.Suggested))
@@ -170,6 +172,14 @@ func (m *pinReview) focusActions(reverse bool) {
 }
 
 func (m *pinReview) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	model, cmd := m.update(msg)
+	if m.page != inspect && m.width >= 32 && m.height >= 10 {
+		m.top = m.activeScreen().window().first
+	}
+	return model, cmd
+}
+
+func (m *pinReview) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if size, ok := msg.(tea.WindowSizeMsg); ok {
 		if size.Width <= 0 || size.Height <= 0 {
 			return m, nil
@@ -218,7 +228,6 @@ func (m *pinReview) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch k {
 	case "up", "k", "down", "j", "pgup", "pgdown", "home", "end":
 		n := m.count()
-		step := max(1, m.height-9)
 		switch k {
 		case "up", "k":
 			m.index--
@@ -228,10 +237,8 @@ func (m *pinReview) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			} else {
 				m.index++
 			}
-		case "pgup":
-			m.index -= step
-		case "pgdown":
-			m.index += step
+		case "pgup", "pgdown":
+			m.top, m.index = m.activeScreen().page(k == "pgdown")
 		case "home":
 			m.index = 0
 		case "end":
