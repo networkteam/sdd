@@ -229,7 +229,11 @@ func (s *FilesystemGraphStore) readCommittedEntry(ctx context.Context, revision,
 	return app.EntryPublication{Revision: revision, Document: document}, nil
 }
 
-func publishFile(ctx context.Context, root *os.Root, filename string, reader io.Reader) (err error) {
+func publishFile(ctx context.Context, root *os.Root, filename string, reader io.Reader) error {
+	return publishFileMode(ctx, root, filename, reader, nil)
+}
+
+func publishFileMode(ctx context.Context, root *os.Root, filename string, reader io.Reader, mode *fs.FileMode) (err error) {
 	if !fs.ValidPath(filename) || strings.HasPrefix(filename, ".sdd-runtime/") {
 		return fmt.Errorf("invalid entry publication path %q", filename)
 	}
@@ -246,6 +250,11 @@ func publishFile(ctx context.Context, root *os.Root, filename string, reader io.
 			err = errors.Join(err, removeErr)
 		}
 	}()
+	if mode != nil {
+		if err := file.Chmod(mode.Perm()); err != nil {
+			return errors.Join(err, file.Close())
+		}
+	}
 	if _, err := io.Copy(file, reader); err != nil {
 		return errors.Join(err, file.Close())
 	}

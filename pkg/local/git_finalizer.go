@@ -88,11 +88,17 @@ func (f GitFinalizer) Finalize(ctx context.Context, mutation app.AppliedMutation
 			return fmt.Errorf("git finalizer rm: %s (%w)", strings.TrimSpace(string(out)), err)
 		}
 	}
+	return f.commitPaths(ctx, mutation, paths)
+}
+
+// Replacements are already tracked. Committing their paths directly keeps
+// the index untouched if a commit hook rejects the batch.
+func (f GitFinalizer) commitPaths(ctx context.Context, mutation app.AppliedMutation, paths []string) error {
 	message := mutation.Batch.Message
 	if message == "" {
 		message = "sdd: apply " + mutation.BatchID
 	}
-	commitArgs := append([]string{"-C", f.Checkout, "commit", "-m", message + "\n\n" + trailer, "--"}, paths...)
+	commitArgs := append([]string{"-C", f.Checkout, "commit", "-m", message + "\n\n" + mutationTrailer(mutation.BatchID), "--"}, paths...)
 	if out, err := exec.CommandContext(ctx, "git", commitArgs...).CombinedOutput(); err != nil {
 		return fmt.Errorf("git finalizer commit: %s (%w)", strings.TrimSpace(string(out)), err)
 	}
@@ -106,7 +112,7 @@ func (f GitFinalizer) lookupTrailer(ctx context.Context, trailer string) (string
 		return "", fmt.Errorf("git finalizer: concrete branch is required")
 	}
 	trailerPattern := "^" + regexp.QuoteMeta(trailer) + "$"
-	out, err := exec.CommandContext(ctx, "git", "-C", f.Checkout, "log", f.Branch, "--extended-regexp", "--grep="+trailerPattern, "--format=%H", "-n", "1").CombinedOutput()
+	out, err := runGitTargetCommand(ctx, "-C", f.Checkout, "log", f.Branch, "--extended-regexp", "--grep="+trailerPattern, "--format=%H", "-n", "1")
 	if err != nil {
 		return "", fmt.Errorf("git finalizer log: %s (%w)", strings.TrimSpace(string(out)), err)
 	}

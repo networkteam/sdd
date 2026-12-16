@@ -118,6 +118,10 @@ func lockGraph(dir string) (*flock.Flock, error) {
 	if err := lock.Lock(); err != nil {
 		return nil, err
 	}
+	if err := recoverReplacements(dir); err != nil {
+		unlock(lock)
+		return nil, err
+	}
 	return lock, nil
 }
 
