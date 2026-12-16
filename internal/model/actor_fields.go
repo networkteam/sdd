@@ -116,7 +116,7 @@ func (g *Graph) validateActors() {
 func (g *Graph) ActorFeedback(e *Entry) []string {
 	var lines []string
 	for _, f := range g.ActorFields(e) {
-		matches := g.ActorCandidates(f.Name)
+		matches := g.actorMatches(f.Name, f.Pin)
 		switch len(matches) {
 		case 0:
 			lines = append(lines, fmt.Sprintf("%s is undeclared, stored without a pin", f.Name))

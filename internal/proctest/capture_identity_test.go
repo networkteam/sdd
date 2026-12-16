@@ -182,3 +182,32 @@ func TestCapture_RootEntryPassesWithoutRefsOrTopics(t *testing.T) {
 		t.Fatalf("a root entry must pass assemble without refs or topics, diagnostics=%v", serve.Diagnostics)
 	}
 }
+
+func TestCaptureRoleKeepsExplicitActorAfterNameReuse(t *testing.T) {
+	original := &model.Entry{ID: identityActorID, Type: model.TypeSignal, Kind: model.KindActor, Layer: model.LayerProcess, Canonical: "Jo", Content: "Original holder."}
+	renamed := &model.Entry{ID: "20260602-100000-s-prc-ren", Type: model.TypeSignal, Kind: model.KindActor, Layer: model.LayerProcess, Canonical: "Robin", Supersedes: []string{original.ID}, Content: "New name."}
+	newcomer := &model.Entry{ID: "20260603-100000-s-prc-new", Type: model.TypeSignal, Kind: model.KindActor, Layer: model.LayerProcess, Canonical: "Jo", Content: "New colleague."}
+	entries := append(captureFixtureEntries(), original, renamed, newcomer)
+	world := proctest.NewWorld(t, proctest.WithEntries(entries...))
+	session := world.Open(t, "role-name-reuse")
+	session.LogRead(t, "show", []string{original.ID}, nil)
+	serve := session.Start(t, "capture", nil)
+	draft := roleDraft()
+	draft["roleActor"] = "Jo"
+	draft["body"] = "Jo holds responsibility for release decisions."
+	draft["refs"] = []any{map[string]any{"id": original.ID, "kind": "grounded-in", "desc": "original holder"}}
+	serve = session.Report(t, serve.Instance, draft)
+	proctest.RequireStep(t, serve, "playback")
+	if !strings.Contains(serve.Instructions, "Jo → Robin ("+original.ID+") as role ref") {
+		t.Errorf("playback did not follow the original holder")
+	}
+	entry := confirmCapture(t, world, session, serve.Instance)
+	if entry.Actor != "Robin" || len(entry.Refs) != 1 || entry.Refs[0].ID != original.ID || entry.Refs[0].Desc != "original holder" {
+		t.Errorf("saved role %q with refs %+v", entry.Actor, entry.Refs)
+	}
+	retirement := &model.Entry{ID: "20260604-100000-d-prc-end", Type: model.TypeDecision, Kind: model.KindDirective, Layer: model.LayerProcess, Closes: []string{renamed.ID}}
+	g := model.NewGraph(append(entries, entry, retirement))
+	if g.DerivedStatus(entry).Kind != model.StatusCascadeClosedBy {
+		t.Error("role remained active when its holder retired")
+	}
+}

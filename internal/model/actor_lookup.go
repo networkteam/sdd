@@ -134,11 +134,18 @@ func (g *Graph) ActorCandidates(name string) []ActorMatch {
 	return out
 }
 
-func (g *Graph) actorFor(name, pin string) ActorMatch {
-	if pin != "" {
-		return g.actors.pins[pin]
+func (g *Graph) actorMatches(name, pin string) []ActorMatch {
+	if pin == "" {
+		return g.ActorCandidates(name)
 	}
-	if candidates := g.ActorCandidates(name); len(candidates) == 1 {
+	if a, ok := g.actors.pins[pin]; ok {
+		return []ActorMatch{a}
+	}
+	return nil
+}
+
+func (g *Graph) actorFor(name, pin string) ActorMatch {
+	if candidates := g.actorMatches(name, pin); len(candidates) == 1 {
 		return candidates[0]
 	}
 	return ActorMatch{}
@@ -251,13 +258,17 @@ func (g *Graph) PinActors(e *Entry) {
 		e.Involvement[i].Actors = pin(inv.Actors)
 	}
 	e.ActorIDs = pins
-	if e.IsRole() {
-		if a := g.actorFor(e.Actor, ""); a.ID != "" {
-			e.Actor = a.Canonical
-			if !slices.ContainsFunc(e.Refs, func(r Ref) bool { return r.ID == a.ID }) {
-				e.Refs = append([]Ref{{ID: a.ID, Kind: RefKindGroundedIn}}, e.Refs...)
-			}
-		}
+	if !e.IsRole() {
+		return
+	}
+	rolePin := g.RolePin(e)
+	holder := g.actorFor(e.Actor, rolePin)
+	if holder.ID == "" {
+		return
+	}
+	e.Actor = holder.Canonical
+	if rolePin == "" {
+		e.Refs = append([]Ref{{ID: holder.ID, Kind: RefKindGroundedIn}}, e.Refs...)
 	}
 }
 
