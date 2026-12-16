@@ -2,6 +2,7 @@ package model
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -9,62 +10,58 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/networkteam/sdd/pkg/application/types"
 	"gopkg.in/yaml.v3"
 )
 
-type PinChange struct {
-	EntryID, Name, Before, After string
-	Role                         bool
+type PinChange = types.PinChange
+
+func pinEntry(e *Entry) types.PinEntry {
+	return types.PinEntry{ID: e.ID, Type: types.EntryType(e.Type), Kind: types.Kind(e.Kind), Layer: types.Layer(e.Layer), Time: e.Time, Lead: e.FirstSummarySentence()}
 }
 
-type PinRow struct {
-	Entry *Entry
-	ActorField
-	Suggested string
-	Matches   []ActorMatch
+func (a ActorMatch) publicMatch() types.ActorMatch {
+	return types.ActorMatch{ID: a.ID, HeadID: a.HeadID, Canonical: a.Canonical, Retired: a.Retired}
 }
 
-type PinReview struct {
-	Rows   []PinRow
-	Actors []ActorMatch
-	Entry  *Entry
-	heads  map[string]string
-}
-
-func (r PinReview) ActorHeadID(id string) string { return cmp.Or(r.heads[id], id) }
-
-func (g *Graph) ReviewPins() PinReview {
+func (g *Graph) ReviewPins() types.PinReview {
 	return g.reviewPins(g.Entries, nil)
 }
 
-func (g *Graph) ReviewEntryPins(input string) (PinReview, error) {
+func (g *Graph) ReviewEntryPins(input string) (types.PinReview, error) {
 	id, err := g.ResolveID(input)
 	if err != nil {
-		return PinReview{}, err
+		return types.PinReview{}, err
 	}
 	e := g.ByID[id]
 	if e == nil || e.Embedded {
-		return PinReview{}, fmt.Errorf("no writable entry %s", input)
+		return types.PinReview{}, fmt.Errorf("no writable entry %s", input)
 	}
 	return g.reviewPins([]*Entry{e}, e), nil
 }
 
 // A preferred match today cannot settle who used the name in an older entry.
-func (g *Graph) historicalMatches(name string) []ActorMatch {
-	var matches []ActorMatch
+func (g *Graph) historicalMatches(name string) []types.ActorMatch {
+	var matches []types.ActorMatch
 	for _, m := range g.actors.names[actorKey(name)] {
-		if !slices.ContainsFunc(matches, func(a ActorMatch) bool { return a.HeadID == m.HeadID }) {
-			matches = append(matches, m.ActorMatch)
+		if !slices.ContainsFunc(matches, func(a types.ActorMatch) bool { return a.HeadID == m.HeadID }) {
+			matches = append(matches, m.publicMatch())
 		}
 	}
 	return matches
 }
 
-func (g *Graph) reviewPins(entries []*Entry, entry *Entry) PinReview {
-	r := PinReview{Entry: entry, Actors: slices.Clone(g.actors.heads), heads: make(map[string]string)}
+func (g *Graph) reviewPins(entries []*Entry, entry *Entry) types.PinReview {
+	r := types.PinReview{Heads: make(map[string]string)}
+	if entry != nil {
+		r.Entry = new(pinEntry(entry))
+	}
+	for _, a := range g.actors.heads {
+		r.Actors = append(r.Actors, a.publicMatch())
+	}
 	for id, match := range g.actors.pins {
 		if match.HeadID != id {
-			r.heads[id] = match.HeadID
+			r.Heads[id] = match.HeadID
 		}
 	}
 	for _, e := range entries {
@@ -75,31 +72,25 @@ func (g *Graph) reviewPins(entries []*Entry, entry *Entry) PinReview {
 			if entry == nil && f.Pin != "" {
 				continue
 			}
-			row := PinRow{Entry: e, ActorField: f, Matches: g.historicalMatches(f.Name)}
-			if len(row.Matches) == 0 {
-				continue
-			}
+			row := types.PinRow{Entry: pinEntry(e), ActorField: f, Matches: g.historicalMatches(f.Name)}
 			if entry == nil && len(row.Matches) == 1 {
 				row.Suggested = row.Matches[0].ID
 			}
 			r.Rows = append(r.Rows, row)
 		}
 	}
-	slices.SortFunc(r.Rows, func(a, b PinRow) int { return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Entry.ID, b.Entry.ID)) })
+	slices.SortFunc(r.Rows, func(a, b types.PinRow) int {
+		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Entry.ID, b.Entry.ID))
+	})
+	r.Groups = pinGroups(r.Rows)
 	return r
 }
 
-type PinGroup struct {
-	Names   []string
-	Rows    []int
-	Matches []ActorMatch
-}
-
-func (r PinReview) Groups() []PinGroup {
-	var groups []PinGroup
+func pinGroups(rows []types.PinRow) []types.PinGroup {
+	var groups []types.PinGroup
 	type key struct{ head, name string }
 	index := map[key]int{}
-	for i, row := range r.Rows {
+	for i, row := range rows {
 		k := key{name: actorKey(row.Name)}
 		if len(row.Matches) == 1 {
 			k = key{head: row.Matches[0].HeadID}
@@ -108,7 +99,7 @@ func (r PinReview) Groups() []PinGroup {
 		if !ok {
 			j = len(groups)
 			index[k] = j
-			groups = append(groups, PinGroup{Matches: row.Matches})
+			groups = append(groups, types.PinGroup{Matches: row.Matches})
 		}
 		g := &groups[j]
 		if !slices.Contains(g.Names, row.Name) {
@@ -117,21 +108,48 @@ func (r PinReview) Groups() []PinGroup {
 		g.Rows = append(g.Rows, i)
 	}
 	for _, group := range groups {
-		slices.SortStableFunc(group.Rows, func(a, b int) int { return cmp.Compare(r.Rows[a].Entry.ID, r.Rows[b].Entry.ID) })
+		slices.SortStableFunc(group.Rows, func(a, b int) int { return cmp.Compare(rows[a].Entry.ID, rows[b].Entry.ID) })
 	}
-	slices.SortStableFunc(groups, func(a, b PinGroup) int {
+	slices.SortStableFunc(groups, func(a, b types.PinGroup) int {
 		return cmp.Compare(min(2, len(a.Matches)), min(2, len(b.Matches)))
 	})
 	return groups
 }
 
-func (g *Graph) CheckPinChange(c PinChange) error {
+var ErrPinConflict = errors.New("actor pin conflict")
+
+func (g *Graph) ApplyPinChanges(original []byte, changes []PinChange) ([]byte, error) {
+	type field struct {
+		name string
+		role bool
+	}
+	seen := map[field]bool{}
+	raw := string(original)
+	for _, change := range changes {
+		key := field{change.Name, change.Role}
+		if seen[key] {
+			return nil, fmt.Errorf("%w: duplicate field %q on %s", ErrPinConflict, change.Name, change.EntryID)
+		}
+		seen[key] = true
+		if err := g.checkPinChange(change); err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrPinConflict, err)
+		}
+		patched, err := PatchActorPin(raw, change)
+		if err != nil {
+			return nil, fmt.Errorf("patching %s: %w", change.EntryID, err)
+		}
+		raw = patched
+	}
+	return []byte(raw), nil
+}
+
+func (g *Graph) checkPinChange(c PinChange) error {
 	e := g.ByID[c.EntryID]
 	if e == nil || e.Embedded {
 		return fmt.Errorf("no writable entry %s", c.EntryID)
 	}
-	if _, ok := g.actors.pins[c.After]; !ok {
-		return fmt.Errorf("no actor entry %s", c.After)
+	if !slices.ContainsFunc(g.historicalMatches(c.Name), func(m types.ActorMatch) bool { return m.ID == c.After }) {
+		return fmt.Errorf("actor %s is not a candidate for %q on %s", c.After, c.Name, c.EntryID)
 	}
 	for _, f := range g.ActorFields(e) {
 		if c.Name == f.Name && c.Role == f.Role && c.Before == f.Pin && c.Before != c.After {

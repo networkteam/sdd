@@ -2,15 +2,16 @@ package cliapp
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 
 	"github.com/networkteam/sdd/internal/cliout"
 	"github.com/networkteam/sdd/internal/cliout/tui"
-	"github.com/networkteam/sdd/internal/command"
-	"github.com/networkteam/sdd/internal/git"
-	"github.com/networkteam/sdd/internal/handlers"
+	"github.com/networkteam/sdd/internal/presenters"
 	"github.com/networkteam/sdd/internal/query"
+	sdd "github.com/networkteam/sdd/pkg/application"
+	"github.com/networkteam/sdd/pkg/application/types"
 	"github.com/urfave/cli/v3"
 )
 
@@ -24,46 +25,41 @@ func resolveActors(ctx context.Context, cmd *cli.Command) error {
 	if cmd.NArg() > 1 || cmd.NArg() == 1 && cmd.Args().First() == "" {
 		return errors.New("usage: sdd actors resolve [entry-id]")
 	}
-	dir, err := resolveGraphDir(cmd)
+	app, project, identity, err := buildLocalStoreApplication(ctx, cmd)
 	if err != nil {
 		return err
 	}
-	f, err := newReadFinder()
+	review, err := app.ActorPins(ctx, identity, project, sdd.ActorPinsRequest{EntryID: cmd.Args().First()})
 	if err != nil {
 		return err
 	}
-	g, err := f.CurrentGraph(dir)
-	if err != nil {
-		return err
-	}
-	graph := f.OnGraph(g)
-	review, err := graph.ActorPins(query.ActorPinsQuery{EntryID: cmd.Args().First()})
-	if err != nil {
-		return err
-	}
-	if len(review.Rows) == 0 {
-		fmt.Fprintln(cmd.Writer, "No matching actors to pin.")
+	if !tui.HasPinCandidates(review.PinReview) {
+		presenters.RenderResultLine(cmd.Writer, "No matching actors to pin.", "")
 		return nil
 	}
 	if !cliout.IsTerminalReader(cmd.Reader) || !cliout.IsTerminalWriter(cmd.Writer) {
 		return errors.New("actors resolve requires an interactive terminal")
 	}
-	changes, err := tui.RunActorReview(cmd.Reader, cmd.Writer, review, graph.Show)
+	show := func(q query.ShowQuery) ([]types.ShownEntry, error) {
+		result, err := app.Show(ctx, identity, project, sdd.ShowRequest{IDs: q.IDs, UpDepth: q.UpDepth, DownDepth: q.DownDepth, Branch: review.Target.Branch, Revision: review.Revision})
+		return result.Entries, err
+	}
+	changes, err := tui.RunActorReview(cmd.Reader, cmd.Writer, review.PinReview, show)
 	if errors.Is(err, tui.ErrPromptCancelled) {
-		fmt.Fprintln(cmd.Writer, "No changes made.")
+		presenters.RenderResultLine(cmd.Writer, "No changes made.", "")
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	h := handlers.New(handlers.Options{GraphDir: dir, Reader: f, Committer: git.CLI{}})
-	if err := h.ResolveActors(ctx, command.ResolveActorsCmd{Changes: changes}); err != nil {
+	result, err := app.ResolveActors(ctx, identity, project, sdd.ResolveActorsRequest{Target: review.Target, RequestID: rand.Text(), Changes: changes})
+	if err != nil {
 		return err
 	}
-	if len(changes) == 1 {
-		fmt.Fprintln(cmd.Writer, "Updated 1 actor pin.")
-	} else {
-		fmt.Fprintf(cmd.Writer, "Updated %d actor pins.\n", len(changes))
+	message := "Updated 1 actor pin."
+	if result.Pins != 1 {
+		message = fmt.Sprintf("Updated %d actor pins.", result.Pins)
 	}
+	presenters.RenderResultLine(cmd.Writer, message, "")
 	return nil
 }

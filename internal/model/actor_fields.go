@@ -5,12 +5,11 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/networkteam/sdd/pkg/application/types"
 )
 
-type ActorField struct {
-	Name, Pin        string
-	Role, Assignment bool
-}
+type ActorField = types.ActorField
 
 func (g *Graph) ActorFields(e *Entry) []ActorField {
 	var fields []ActorField

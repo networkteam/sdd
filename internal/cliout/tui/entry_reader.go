@@ -10,7 +10,7 @@ import (
 	"github.com/networkteam/sdd/pkg/application/types"
 )
 
-type ShowEntries func(query.ShowQuery) (*query.ShowResult, error)
+type ShowEntries func(query.ShowQuery) ([]types.ShownEntry, error)
 
 type entryReader struct {
 	entries []types.ShownEntry
@@ -27,7 +27,7 @@ func newEntryReader(show ShowEntries, id string, width, height int, plain bool) 
 	if err != nil {
 		return entryReader{}, err
 	}
-	r := entryReader{entries: result.Structured(), plain: plain, body: viewport.New()}
+	r := entryReader{entries: result, plain: plain, body: viewport.New()}
 	r.body.SoftWrap = true
 	r.resize(width, height)
 	return r, nil

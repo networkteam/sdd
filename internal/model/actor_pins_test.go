@@ -177,7 +177,7 @@ func TestReviewGroupsAliasesAcrossMergedDeclarations(t *testing.T) {
 	old := &model.Entry{ID: "20261202-110000-s-tac-xyz", Participants: []string{"Jonas"}}
 	recent := &model.Entry{ID: "20261204-110000-s-tac-abc", Participants: []string{"Jonas Lee"}}
 	review := model.NewGraph([]*model.Entry{a, b, c, old, recent}).ReviewPins()
-	groups := review.Groups()
+	groups := review.Groups
 	if len(groups) != 1 || len(groups[0].Rows) != 2 || len(groups[0].Names) != 2 {
 		t.Fatal(groups)
 	}
@@ -188,13 +188,13 @@ func TestReviewGroupsAliasesAcrossMergedDeclarations(t *testing.T) {
 	}
 }
 
-func TestReviewWaitsForMatchingActor(t *testing.T) {
+func TestReviewIncludesUndeclaredNames(t *testing.T) {
 	entry := &model.Entry{ID: "20261202-100000-s-tac-xyz", Participants: []string{"Kate"}}
 	g := model.NewGraph([]*model.Entry{entry})
-	if len(g.ReviewPins().Rows) != 0 {
-		t.Fatal("no actor to pin")
+	if rows := g.ReviewPins().Rows; len(rows) != 1 || rows[0].Name != "Kate" || rows[0].Suggested != "" || len(rows[0].Matches) != 0 {
+		t.Fatal(rows)
 	}
-	if review, err := g.ReviewEntryPins(entry.ID); err != nil || len(review.Rows) != 0 {
+	if review, err := g.ReviewEntryPins(entry.ID); err != nil || len(review.Rows) != 1 || len(review.Rows[0].Matches) != 0 {
 		t.Fatalf("unexpected correction: %v, %v", review.Rows, err)
 	}
 	actor := chainEntry(t, firstActor, model.KindActor, "Katherine Lee")

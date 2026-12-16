@@ -8,11 +8,12 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	sddmodel "github.com/networkteam/sdd/internal/model"
 	"github.com/networkteam/sdd/internal/styles"
+	"github.com/networkteam/sdd/pkg/application/types"
 )
 
 func singleLine(s string) string { return strings.Join(strings.Fields(ansi.Strip(s)), " ") }
 
-func actorLabels(actors []sddmodel.ActorMatch) map[string]string {
+func actorLabels(actors []types.ActorMatch) map[string]string {
 	labels := map[string]string{}
 	counts := map[string]int{}
 	for _, a := range actors {
@@ -100,7 +101,7 @@ func (m *pinReview) screen() reviewScreen {
 	return s
 }
 
-func category(g sddmodel.PinGroup) string {
+func category(g types.PinGroup) string {
 	switch len(g.Matches) {
 	case 1:
 		return "One matching actor"
@@ -117,7 +118,7 @@ func nameLines(names []string, width int) []string {
 	return strings.Split(ansi.Wrap(text, width, ""), "\n")
 }
 
-func recordedNames(g sddmodel.PinGroup, focused bool) []string {
+func recordedNames(g types.PinGroup, focused bool) []string {
 	names := make([]string, len(g.Names))
 	for i, name := range g.Names {
 		names[i] = label(singleLine(name), focused)
@@ -274,7 +275,7 @@ func (m *pinReview) actions(width int, keys []shortcut) string {
 	return commit + gap + cancel + "\n" + help
 }
 
-func fieldName(r sddmodel.PinRow) string {
+func fieldName(r types.PinRow) string {
 	name := singleLine(r.Name)
 	if r.Role {
 		return name + " (role holder)"
@@ -288,7 +289,7 @@ func fieldName(r sddmodel.PinRow) string {
 func (m *pinReview) correctionView(s *reviewScreen) {
 	e := m.review.Entry
 	s.count = len(m.review.Rows)
-	s.title = styles.Heading.Render(singleLine(e.FirstSummarySentence()))
+	s.title = styles.Heading.Render(singleLine(e.Lead))
 	s.subtitle = styles.Body.Render(e.Time.Format("2 Jan 2006"))
 	keys := moveKeys(s.count)
 	if len(m.options(s.index)) > 1 || m.review.Rows[s.index].Pin == "" {
@@ -379,7 +380,7 @@ func (m *pinReview) entriesView(s *reviewScreen) {
 				value = singleLine(r.Name)
 			}
 		}
-		summary := singleLine(r.Entry.FirstSummarySentence())
+		summary := singleLine(r.Entry.Lead)
 		if r.Role || r.Assignment || (shared && len(g.Names) > 1) {
 			summary = fieldName(r) + "  " + summary
 		}

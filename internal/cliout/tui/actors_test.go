@@ -9,6 +9,8 @@ import (
 	"github.com/networkteam/sdd/internal/cliout/tui"
 	"github.com/networkteam/sdd/internal/finders"
 	"github.com/networkteam/sdd/internal/model"
+	"github.com/networkteam/sdd/internal/query"
+	"github.com/networkteam/sdd/pkg/application/types"
 )
 
 func TestActorReview(t *testing.T) {
@@ -18,10 +20,16 @@ func TestActorReview(t *testing.T) {
 	two := &model.Entry{ID: "20261202-110000-s-tac-uvw", Type: model.TypeSignal, Layer: model.LayerTactical, Participants: []string{"Sam"}, ActorIDs: map[string]string{"Sam": a.ID}, Content: "Second meeting"}
 	other := &model.Entry{ID: "20261202-120000-s-tac-aaa", Participants: []string{"An", "Kate"}}
 	g := model.NewGraph([]*model.Entry{a, b, one, two, other})
-	show := finders.New(finders.Options{}).OnGraph(g).Show
+	show := func(q query.ShowQuery) ([]types.ShownEntry, error) {
+		result, err := finders.New(finders.Options{}).OnGraph(g).Show(q)
+		if err != nil {
+			return nil, err
+		}
+		return result.Structured(), nil
+	}
 	review := g.ReviewPins()
-	if len(review.Rows) != 2 {
-		t.Fatalf("expected only unpinned names with candidates, got %v", review.Rows)
+	if len(review.Rows) != 3 {
+		t.Fatalf("expected all unpinned names, got %v", review.Rows)
 	}
 	fix, err := g.ReviewEntryPins("s-tac-uvw")
 	if err != nil {
@@ -32,23 +40,23 @@ func TestActorReview(t *testing.T) {
 	const down = "\x1b[B"
 	for _, tc := range []struct {
 		name  string
-		plan  model.PinReview
+		plan  types.PinReview
 		input string
-		want  model.PinChange
+		want  types.PinChange
 	}{
-		{"quit", review, "q", model.PinChange{}},
-		{"open and read without commit", review, "\r\r\r" + left + "q", model.PinChange{}},
-		{"cancel button", review, "\t" + right + "\r", model.PinChange{}},
-		{"escape from commit", review, "\t\x1b", model.PinChange{}},
-		{"escape from cancel", review, "\t" + right + "\x1b", model.PinChange{}},
-		{"only single matches", review, "\t\r", model.PinChange{EntryID: other.ID, Name: "An", After: a.ID}},
-		{"commit with arrows", review, down + down + "\r", model.PinChange{EntryID: other.ID, Name: "An", After: a.ID}},
-		{"cancel with arrows", review, down + down + right + "\r", model.PinChange{}},
-		{"only shared", review, " j\r\r" + left + "aj\r" + left + "\t\r", model.PinChange{EntryID: one.ID, Name: "Sam", After: b.ID}},
-		{"correction", fix, "\rj\r\t\r", model.PinChange{EntryID: two.ID, Name: "Sam", Before: a.ID, After: b.ID}},
-		{"correct with arrows", fix, "\r" + down + "\r" + down + "\r", model.PinChange{EntryID: two.ID, Name: "Sam", Before: a.ID, After: b.ID}},
-		{"keep current", fix, "\r\r\t\r", model.PinChange{}},
-		{"undo correction", fix, "\rj\r\rk\r\t\r", model.PinChange{}},
+		{"quit", review, "q", types.PinChange{}},
+		{"open and read without commit", review, "\r\r\r" + left + "q", types.PinChange{}},
+		{"cancel button", review, "\t" + right + "\r", types.PinChange{}},
+		{"escape from commit", review, "\t\x1b", types.PinChange{}},
+		{"escape from cancel", review, "\t" + right + "\x1b", types.PinChange{}},
+		{"only single matches", review, "\t\r", types.PinChange{EntryID: other.ID, Name: "An", After: a.ID}},
+		{"commit with arrows", review, down + down + "\r", types.PinChange{EntryID: other.ID, Name: "An", After: a.ID}},
+		{"cancel with arrows", review, down + down + right + "\r", types.PinChange{}},
+		{"only shared", review, " j\r\r" + left + "aj\r" + left + "\t\r", types.PinChange{EntryID: one.ID, Name: "Sam", After: b.ID}},
+		{"correction", fix, "\rj\r\t\r", types.PinChange{EntryID: two.ID, Name: "Sam", Before: a.ID, After: b.ID}},
+		{"correct with arrows", fix, "\r" + down + "\r" + down + "\r", types.PinChange{EntryID: two.ID, Name: "Sam", Before: a.ID, After: b.ID}},
+		{"keep current", fix, "\r\r\t\r", types.PinChange{}},
+		{"undo correction", fix, "\rj\r\rk\r\t\r", types.PinChange{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var buf bytes.Buffer

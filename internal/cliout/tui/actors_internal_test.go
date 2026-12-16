@@ -12,6 +12,7 @@ import (
 	"github.com/networkteam/sdd/internal/presenters"
 	"github.com/networkteam/sdd/internal/query"
 	"github.com/networkteam/sdd/internal/styles"
+	"github.com/networkteam/sdd/pkg/application/types"
 )
 
 // The terminal runner emits deltas. Only the model exposes complete frames.
@@ -24,7 +25,7 @@ func reviewFixture(width int) *pinReview {
 		entries = append(entries, &sddmodel.Entry{ID: fmt.Sprintf("20261202-10000%d-s-tac-row", i), Participants: []string{name}, Content: fmt.Sprintf("Decision %d.\n\nSecond paragraph.", i)})
 	}
 	g := sddmodel.NewGraph(entries)
-	m := newPinReview(g.ReviewPins(), finders.New(finders.Options{}).OnGraph(g).Show)
+	m := newPinReview(g.ReviewPins(), testShow(g))
 	m.plain = true
 	m.Update(tea.WindowSizeMsg{Width: width, Height: 20})
 	return m
@@ -138,7 +139,7 @@ func TestActorReviewScrollAcrossGroups(t *testing.T) {
 		docs = append(docs, &sddmodel.Entry{ID: fmt.Sprintf("20261202-100000-s-tac-%02dx", i), Participants: []string{name}})
 	}
 	g := sddmodel.NewGraph(docs)
-	m := newPinReview(g.ReviewPins(), finders.New(finders.Options{}).OnGraph(g).Show)
+	m := newPinReview(g.ReviewPins(), testShow(g))
 	m.plain = true
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 20})
 	first := m.View().Content
@@ -368,7 +369,7 @@ func TestActorReadUsesShow(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, plain := range []bool{true, false} {
-		m := newPinReview(review, show)
+		m := newPinReview(review, testShow(g))
 		m.plain = plain
 		m.Update(key('i'))
 		for _, width := range []int{80, 40, 100} {
@@ -395,5 +396,15 @@ func TestActorReadUsesShow(t *testing.T) {
 			}
 			m.Update(key(tea.KeyHome))
 		}
+	}
+}
+
+func testShow(g *sddmodel.Graph) ShowEntries {
+	return func(q query.ShowQuery) ([]types.ShownEntry, error) {
+		result, err := finders.New(finders.Options{}).OnGraph(g).Show(q)
+		if err != nil {
+			return nil, err
+		}
+		return result.Structured(), nil
 	}
 }

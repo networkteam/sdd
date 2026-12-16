@@ -7,7 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/networkteam/sdd/internal/cliout"
-	sddmodel "github.com/networkteam/sdd/internal/model"
+	"github.com/networkteam/sdd/pkg/application/types"
 )
 
 type pinPage int
@@ -36,8 +36,8 @@ type position struct {
 type pinReview struct {
 	show                  ShowEntries
 	err                   error
-	review                sddmodel.PinReview
-	groups                []sddmodel.PinGroup
+	review                types.PinReview
+	groups                []types.PinGroup
 	nameLimit, actorLimit int
 	labels                map[string]string
 	targets               []string
@@ -48,14 +48,18 @@ type pinReview struct {
 	choices       []string
 	current       map[string]int
 	reader        entryReader
-	changes       []sddmodel.PinChange
+	changes       []types.PinChange
 	focus         pinFocus
 	width, height int
 	plain         bool
 }
 
-func RunActorReview(r io.Reader, w io.Writer, review sddmodel.PinReview, show ShowEntries) ([]sddmodel.PinChange, error) {
-	if len(review.Rows) == 0 {
+func HasPinCandidates(review types.PinReview) bool {
+	return slices.ContainsFunc(review.Rows, func(r types.PinRow) bool { return len(r.Matches) > 0 })
+}
+
+func RunActorReview(r io.Reader, w io.Writer, review types.PinReview, show ShowEntries) ([]types.PinChange, error) {
+	if !HasPinCandidates(review) {
 		return nil, nil
 	}
 	m := newPinReview(review, show)
@@ -72,15 +76,20 @@ func RunActorReview(r io.Reader, w io.Writer, review sddmodel.PinReview, show Sh
 	return m.changes, nil
 }
 
-func newPinReview(review sddmodel.PinReview, show ShowEntries) *pinReview {
+func newPinReview(review types.PinReview, show ShowEntries) *pinReview {
 	m := &pinReview{review: review, show: show, width: 80, height: 24, marked: map[int]bool{}, labels: actorLabels(review.Actors)}
 	if review.Entry != nil {
 		m.page = correction
+		m.review.Rows = slices.DeleteFunc(slices.Clone(review.Rows), func(r types.PinRow) bool { return len(r.Matches) == 0 })
 	} else {
-		m.groups = review.Groups()
+		for _, group := range review.Groups {
+			if len(group.Matches) > 0 {
+				m.groups = append(m.groups, group)
+			}
+		}
 		m.measureGroups()
 	}
-	for _, r := range review.Rows {
+	for _, r := range m.review.Rows {
 		m.targets = append(m.targets, cmp.Or(r.Pin, r.Suggested))
 	}
 	return m
@@ -106,7 +115,7 @@ func (m *pinReview) back() tea.Cmd {
 	return nil
 }
 
-func (m *pinReview) group() sddmodel.PinGroup {
+func (m *pinReview) group() types.PinGroup {
 	if len(m.stack) == 0 {
 		return m.groups[m.index]
 	}
@@ -132,7 +141,7 @@ func (m *pinReview) commit() tea.Cmd {
 			continue
 		}
 		target := m.targets[i]
-		m.changes = append(m.changes, sddmodel.PinChange{EntryID: r.Entry.ID, Name: r.Name, Role: r.Role, Before: r.Pin, After: target})
+		m.changes = append(m.changes, types.PinChange{EntryID: r.Entry.ID, Name: r.Name, Role: r.Role, Before: r.Pin, After: target})
 	}
 	if len(m.changes) == 0 {
 		return nil
