@@ -29,7 +29,11 @@ const defaultBodyWidth = 80
 // strips it for a non-terminal writer (d-cpt-mvb), so a plain io.Writer — a
 // test buffer or a pipe — receives clean, color-free structured text.
 func RenderShowStyled(dst io.Writer, entries []types.ShownEntry, opts ShowOptions) {
-	w := colorprofile.NewWriter(dst, os.Environ())
+	RenderShowANSI(colorprofile.NewWriter(dst, os.Environ()), entries, opts)
+}
+
+// RenderShowANSI leaves color adaptation to the terminal renderer, e.g. Bubble Tea.
+func RenderShowANSI(w io.Writer, entries []types.ShownEntry, opts ShowOptions) {
 	for i, shown := range entries {
 		if i > 0 {
 			fmt.Fprintln(w)

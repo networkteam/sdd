@@ -5,10 +5,9 @@ import (
 	"github.com/networkteam/sdd/internal/query"
 )
 
-func (f *Finder) ActorPins(q query.ActorPinsQuery) (model.PinReview, error) {
-	g, err := f.CurrentGraph(q.GraphDir)
-	if err != nil {
-		return model.PinReview{}, err
+func (gf *GraphFinder) ActorPins(q query.ActorPinsQuery) (model.PinReview, error) {
+	if q.EntryID != "" {
+		return gf.graph.ReviewEntryPins(q.EntryID)
 	}
-	return g.ReviewPins(), nil
+	return gf.graph.ReviewPins(), nil
 }

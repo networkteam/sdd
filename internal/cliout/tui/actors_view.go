@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"cmp"
 	"fmt"
 	"strings"
 
@@ -11,273 +10,403 @@ import (
 	"github.com/networkteam/sdd/internal/styles"
 )
 
+func singleLine(s string) string { return strings.Join(strings.Fields(ansi.Strip(s)), " ") }
+
+func actorLabels(actors []sddmodel.ActorMatch) map[string]string {
+	labels := map[string]string{}
+	counts := map[string]int{}
+	for _, a := range actors {
+		name := singleLine(a.Canonical)
+		if repo, _, cross := sddmodel.SplitCrossRepoID(a.ID); cross {
+			name += " (" + singleLine(string(repo)) + ")"
+		}
+		if a.Retired {
+			name += " (retired)"
+		}
+		labels[a.ID] = name
+		counts[name]++
+	}
+	for id, name := range labels {
+		if counts[name] > 1 {
+			_, local, cross := sddmodel.SplitCrossRepoID(id)
+			if !cross {
+				local = id
+			}
+			labels[id] += " " + sddmodel.ShortID(local)
+		}
+	}
+	return labels
+}
+
+func (m *pinReview) actor(id string) string {
+	if id == "" {
+		return "Unpinned"
+	}
+	if name := m.labels[m.review.ActorHeadID(id)]; name != "" {
+		return name
+	}
+	return "Missing actor"
+}
+
+func quantity(n int, singular, plural string) string {
+	if n == 1 {
+		return "1 " + singular
+	}
+	return fmt.Sprintf("%d %s", n, plural)
+}
+
 func (m *pinReview) View() tea.View {
 	var content string
-	if m.page == confirmPage {
-		content = m.confirmation()
+	if m.width < 32 || m.height < 10 {
+		content = ansi.Truncate("Enlarge terminal", max(1, m.width-1), "…")
+	} else if m.page == inspect {
+		content = m.reader.view()
 	} else {
 		content = m.screen().render()
 	}
 	if m.plain {
 		content = ansi.Strip(content)
 	}
-	return tea.NewView(content)
+	v := tea.NewView(content)
+	v.AltScreen = true
+	return v
 }
 
 func (m *pinReview) screen() reviewScreen {
-	s := reviewScreen{width: max(1, min(108, m.width-1)), height: m.height, index: m.cursor}
-	switch m.page {
-	case namesPage:
-		m.namesView(&s)
-	case entriesPage:
+	s := reviewScreen{width: min(100, m.width-1), height: m.height, index: m.index, count: m.count()}
+	page := m.page
+	if page == choose {
+		parent := m.stack[len(m.stack)-1]
+		page, s.index = parent.page, parent.index
+	}
+	switch page {
+	case overview:
+		m.overviewView(&s)
+	case correction:
+		m.correctionView(&s)
+	case entries:
 		m.entriesView(&s)
-	case actorPage:
-		m.actorsView(&s)
-	case previewPage:
-		m.previewView(&s)
-	case detailPage:
-		m.detailView(&s)
+	}
+	if m.page == choose {
+		s.footer = m.picker(s)
 	}
 	return s
 }
 
-func singleLine(s string) string { return strings.Join(strings.Fields(ansi.Strip(s)), " ") }
-
-func (m *pinReview) actorLabel(id string) string {
-	for _, a := range m.review.Actors {
-		if a.ID == id {
-			return singleLine(a.Canonical)
-		}
+func category(g sddmodel.PinGroup) string {
+	switch len(g.Matches) {
+	case 1:
+		return "One matching actor"
+	default:
+		return "Several matching actors"
 	}
-	return cmp.Or(singleLine(id), "Unpinned")
 }
 
-type groupStatus struct {
-	actor              string
-	pinned, changed    int
-	toggle, unresolved bool
+func nameLines(names []string, width int) []string {
+	text := strings.Join(names, ", ")
+	if ansi.StringWidth(text) > width {
+		text = strings.Join(names, "\n")
+	}
+	return strings.Split(ansi.Wrap(text, width, ""), "\n")
 }
 
-func (m *pinReview) status(g pinGroup) groupStatus {
-	var status groupStatus
-	var target string
-	for j, i := range g.rows {
-		row := m.review.Rows[i]
-		if row.Pin != "" {
-			status.pinned++
-		}
-		if m.targets[i] != row.Pin {
-			status.changed++
-		}
-		status.toggle = status.toggle || row.Suggested != ""
-		id := cmp.Or(m.targets[i], row.Suggested)
-		if g.paused != nil {
-			id = g.paused[j]
-		}
-		if id == "" {
-			status.unresolved = true
-		} else if target == "" {
-			target = id
-		} else if target != id {
-			status.actor = "Multiple actors"
-		}
+func recordedNames(g sddmodel.PinGroup, focused bool) []string {
+	names := make([]string, len(g.Names))
+	for i, name := range g.Names {
+		names[i] = label(singleLine(name), focused)
 	}
-	if status.unresolved {
-		status.actor = "Needs review"
-	} else if status.actor == "" {
-		status.actor = m.actorLabel(target)
-	}
-	status.toggle = status.toggle || status.changed > 0 || g.paused != nil
-	return status
+	return names
 }
 
-func (m *pinReview) namesView(s *reviewScreen) {
-	s.title = "Resolve actors"
-	s.index, s.count = m.group, len(m.groups)
-	s.help = shortcuts(s.width, []shortcut{{"↑/↓", "Move"}, {"Space", "Toggle"}, {"Enter", "Review entries"}, {"p", "Preview"}, {"Esc", "Cancel"}})
-	groups := make([]groupStatus, len(m.groups))
-	selected := 0
-	for i, g := range m.groups {
-		groups[i] = m.status(g)
-		selected += groups[i].changed
+func (m *pinReview) overviewView(s *reviewScreen) {
+	s.title = styles.Heading.Render("Pin actors to names")
+	gap := "  "
+	if s.width < 45 {
+		gap = " "
 	}
-	digits := len(fmt.Sprint(len(m.review.Rows)))
-	s.meta = fmt.Sprintf("Pins selected  %*d", digits, selected)
-	total, pick := "ENTRIES", "SELECTED"
-	showPinned := s.width >= 70
-	if !showPinned {
-		total, pick = "TOTAL", "CHANGES"
+	const indent = "      "
+	countWidth := len("Entries")
+	if s.width >= 50 {
+		countWidth = max(countWidth, 2*len(fmt.Sprint(len(m.review.Rows)))+len(" of "))
 	}
-	if s.width < 46 {
-		s.meta = fmt.Sprintf("Selected  %*d", digits, selected)
-		pick = "PICK"
+	space := s.width - len(indent) - countWidth - 2*len(gap)
+	namesWidth := min(space-5, max(15, space/2))
+	actorWidth := space - namesWidth
+	header := "Recorded names"
+	if namesWidth < len(header) {
+		header = "Names"
 	}
-	totalWidth, pickWidth := max(len(total), digits), max(len(pick), digits)
-	counts := func(all, pinned, selected string) string {
-		out := fmt.Sprintf("  %*s", totalWidth, all)
-		if showPinned {
-			out += fmt.Sprintf("  %*s", max(6, digits), pinned)
+	s.columns = indent + cell(header, namesWidth) + gap + cell("Actor", actorWidth) + gap + fmt.Sprintf("%*s", countWidth, "Entries")
+	keys := moveKeys(s.count)
+	if len(m.group().Matches) == 1 {
+		keys = append(keys, shortcut{"Space", "Toggle"})
+	}
+	keys = append(keys, shortcut{"Enter", "Open"})
+	s.footer = m.actions(s.width, keys)
+	s.row = func(i int) string {
+		g := m.groups[i]
+		var heading string
+		if i == 0 || category(g) != category(m.groups[i-1]) {
+			if i > 0 {
+				heading = "\n"
+			}
+			heading += styles.Key.Render(category(g)) + "\n"
 		}
-		return out + fmt.Sprintf("  %*s", pickWidth, selected)
+		selected, entries := 0, 0
+		assigned := make(map[string]int)
+		for j, row := range g.Rows {
+			if j == 0 || m.review.Rows[g.Rows[j-1]].Entry.ID != m.review.Rows[row].Entry.ID {
+				entries++
+			}
+			if m.changed(row) {
+				selected++
+				assigned[m.targets[row]]++
+			}
+		}
+		focused := i == s.index && m.focus == listFocus
+		prefix := cursor(focused)
+		count := fmt.Sprint(entries)
+		if selected > 0 && selected < entries && entries == len(g.Rows) {
+			count = fmt.Sprintf("%d of %d", selected, entries)
+			if len(count) > countWidth {
+				count = fmt.Sprintf("%d/%d", selected, entries)
+			}
+		}
+		var actors []string
+		if len(g.Matches) == 1 {
+			if selected > 0 && selected < len(g.Rows) {
+				prefix += styles.Key.Render("[-] ")
+			} else {
+				prefix += checkmark(selected != 0)
+			}
+			actors = append(actors, m.actor(g.Matches[0].ID))
+		} else {
+			prefix += "    "
+			for _, a := range g.Matches {
+				if n := assigned[a.ID]; n > 0 {
+					text := m.actor(a.ID)
+					if len(assigned) > 1 {
+						text += fmt.Sprintf(" (%d)", n)
+					}
+					actors = append(actors, text)
+				}
+			}
+		}
+		names := nameLines(recordedNames(g, focused), namesWidth)
+		targets := nameLines(actors, actorWidth)
+		var lines []string
+		for j := range max(len(names), len(targets)) {
+			var name, actor string
+			if j < len(names) {
+				name = names[j]
+			}
+			if j < len(targets) {
+				actor = targets[j]
+			}
+			line := prefix + cell(name, namesWidth) + gap + cell(actor, actorWidth)
+			if j == 0 {
+				line += gap + fmt.Sprintf("%*s", countWidth, count)
+			}
+			lines = append(lines, strings.TrimRight(line, " "))
+			prefix = indent
+		}
+		return heading + strings.Join(lines, "\n")
 	}
-	head := counts(total, "PINNED", pick)
-	space := s.width - 9 - len(head)
-	nameWidth := max(1, space/2+1)
-	actorWidth := max(1, space-nameWidth)
-	s.header = "      " + cell("NAME", nameWidth) + "   " + cell("ACTOR", actorWidth) + head
-	s.row = func(i int, focused bool) string {
-		g, st := m.groups[i], groups[i]
-		box := "    "
-		if st.toggle {
-			box = checkmark(st.changed > 0)
+}
+
+func (m *pinReview) actions(width int, keys []shortcut) string {
+	n := m.changeCount()
+	commitText := "Commit " + quantity(n, "pin", "pins")
+	pad := " "
+	if ansi.StringWidth("› [ "+commitText+" ]  [ Cancel ]") > width {
+		pad = ""
+	}
+	button := func(focus pinFocus, text string) string {
+		text = "[" + pad + text + pad + "]"
+		if m.focus == focus {
+			return cursor(true) + styles.Key.Bold(true).Reverse(true).Render(text)
 		}
-		name := label(cell(singleLine(g.name), nameWidth), focused)
-		actor := cell(st.actor, actorWidth)
-		switch {
-		case st.unresolved:
-			actor = styles.Warn.Render(actor)
-		case st.changed == 0:
-			actor = styles.Inactive.Render(actor)
-		default:
-			actor = styles.Identity.Render(actor)
+		if focus == commitFocus && n == 0 {
+			return cursor(false) + styles.Inactive.Render(text)
 		}
-		numbers := counts(fmt.Sprint(len(g.rows)), fmt.Sprint(st.pinned), fmt.Sprint(st.changed))
-		cut := len(numbers) - pickWidth
-		return cursor(focused) + box + name + styles.Faint.Render(" → ") + actor +
-			styles.Body.Render(numbers[:cut]) + label(numbers[cut:], focused)
+		return cursor(false) + styles.Body.Render(text)
+	}
+	commit := button(commitFocus, commitText)
+	cancel := button(cancelFocus, "Cancel")
+	gap := "  "
+	if ansi.StringWidth(commit+gap+cancel) > width {
+		gap = ""
+	}
+	if ansi.StringWidth(commit+cancel) > width {
+		gap = "\n"
+	}
+	if m.focus == listFocus {
+		keys = append(keys, shortcut{"Tab", "Actions"})
+	} else {
+		keys = nil
+		if n > 0 {
+			keys = append(keys, shortcut{"←→", "Move"})
+		}
+		keys = append(keys, shortcut{"Enter", "Activate"}, shortcut{"↑", "List"})
+	}
+	keys = append(keys, shortcut{"Esc", "Cancel"})
+	help := shortcuts(width, keys)
+	if !strings.Contains(help, "\n") {
+		help = "\n" + help
+	}
+	return commit + gap + cancel + "\n" + help
+}
+
+func fieldName(r sddmodel.PinRow) string {
+	name := singleLine(r.Name)
+	if r.Role {
+		return name + " (role holder)"
+	}
+	if r.Assignment {
+		return name + " (focus)"
+	}
+	return name
+}
+
+func (m *pinReview) correctionView(s *reviewScreen) {
+	e := m.review.Entry
+	s.count = len(m.review.Rows)
+	s.title = styles.Heading.Render(singleLine(e.FirstSummarySentence()))
+	s.subtitle = styles.Body.Render(e.Time.Format("2 Jan 2006"))
+	keys := moveKeys(s.count)
+	if len(m.options(s.index)) > 1 || m.review.Rows[s.index].Pin == "" {
+		keys = append(keys, shortcut{"Enter", "Change"})
+	}
+	s.footer = m.actions(s.width, append(keys, shortcut{"i", "Read"}))
+	s.row = func(i int) string {
+		r := m.review.Rows[i]
+		focused := i == s.index && m.focus == listFocus && m.page != choose
+		name := label(fieldName(r), focused)
+		value := m.actor(r.Pin)
+		if m.changed(i) {
+			value += " → " + m.actor(m.targets[i])
+		}
+		prefix := cursor(focused)
+		if m.page == choose && i == s.index {
+			prefix = "→ "
+		}
+		return s.item(prefix, name+"   "+styles.Identity.Render(value), "")
 	}
 }
 
 func (m *pinReview) entriesView(s *reviewScreen) {
-	g := m.groups[m.group]
-	s.title = singleLine(g.name)
-	s.meta = fmt.Sprintf("%d selected", len(m.selected))
-	s.index, s.count = m.entry, len(g.rows)
-	s.help = shortcuts(s.width, []shortcut{{"↑/↓", "Move"}, {"Space", "Select"}, {"a", "All"}, {"i", "Inspect"}, {"Enter", "Assign"}, {"p", "Preview"}, {"Esc", "Back"}})
-	idWidth := 25
-	if s.width < 96 {
-		idWidth = 9
-	}
-	actorWidth := min(18, max(8, s.width/4))
-	s.header = "      " + cell("ENTRY", idWidth) + "  " + cell("ACTOR", actorWidth) + "  SUMMARY"
-	s.row = func(i int, focused bool) string {
-		j := g.rows[i]
-		row := m.review.Rows[j]
-		id := row.Entry.ID
-		if idWidth == 9 {
-			id = sddmodel.ShortID(id)
+	g := m.group()
+	s.count = len(m.rows)
+	keys := moveKeys(s.count)
+	shared := len(g.Matches) > 1
+	indent := "      "
+	last := ""
+	if shared {
+		title := "Recorded name: "
+		if len(g.Names) > 1 {
+			title = "Recorded names: "
 		}
-		actor := cell(m.actorLabel(m.targets[j]), actorWidth)
-		if row.Pin == m.targets[j] {
-			actor = styles.Inactive.Render(actor)
+		s.title = styles.Inactive.Render(title) + styles.Heading.Render(singleLine(strings.Join(g.Names, ", ")))
+		last = "Actor"
+		if len(m.rows) > 1 {
+			keys = append(keys, shortcut{"Space", "Select"}, shortcut{"Ctrl+A", "All"})
 		} else {
-			actor = label(actor, focused)
+			indent = "  "
 		}
-		summary := singleLine(cmp.Or(row.Entry.FirstSummarySentence(), row.Entry.Content))
-		return cursor(focused) + checkmark(m.selected[j]) + styles.ID.Render(cell(id, idWidth)) + "  " + actor + "  " + label(summary, focused)
+		keys = append(keys, shortcut{"a", "Assign"})
+	} else {
+		s.title = styles.Heading.Render("Pin " + m.actor(g.Matches[0].ID))
+		if len(g.Names) > 1 || g.Names[0] != g.Matches[0].Canonical {
+			last = "Recorded name"
+		}
+		keys = append(keys, shortcut{"Space", "Toggle"})
 	}
-	s.detail = m.pinDetail(g.rows[m.entry], s.width)
-}
-
-func (m *pinReview) actorsView(s *reviewScreen) {
-	g := m.groups[m.group]
-	s.title = "Assign " + singleLine(g.name)
-	s.meta = fmt.Sprintf("%d selected", max(1, len(m.selected)))
-	s.help = shortcuts(s.width, []shortcut{{"↑/↓", "Move"}, {"Enter", "Assign"}, {"Esc", "Back"}})
-	s.count = len(m.review.Actors) + 1
-	nameWidth := min(32, max(10, s.width-30))
-	s.header = "  " + cell("ACTOR", nameWidth) + "  ACTOR ID"
-	s.row = func(i int, focused bool) string {
-		if i == 0 {
-			return cursor(focused) + label("Keep unchanged", focused)
-		}
-		a := m.review.Actors[i-1]
-		name := singleLine(a.Canonical)
-		if a.Retired {
-			return cursor(focused) + styles.Inactive.Render(cell("Retired · "+name, nameWidth)+"  "+a.ID)
-		}
-		return cursor(focused) + label(cell(name, nameWidth), focused) + "  " + styles.ID.Render(a.ID)
+	date, gap := "02 Jan 2006", "  "
+	if s.width < 50 {
+		date, gap = "02 Jan 06", " "
 	}
-	// A long name or qualified ID must stay readable without moving the choices.
-	height := 0
-	for _, a := range m.review.Actors {
-		name := singleLine(a.Canonical)
-		if a.Retired {
-			name = "Retired · " + name
+	entryWidth := s.width - len(indent) - len(date) - len(gap)
+	lastWidth := 0
+	if last != "" {
+		lastWidth = min(entryWidth-len(gap)-6, max(10, s.width/4))
+		if last == "Recorded name" && lastWidth < len(last) {
+			last = "Name"
 		}
-		if ansi.StringWidth(a.ID)+nameWidth+4 > s.width || ansi.StringWidth(name) > nameWidth {
-			height = max(height, 2+strings.Count(ansi.Wrap(name, s.width, ""), "\n")+strings.Count(ansi.Wrap(a.ID, s.width, ""), "\n"))
-		}
+		entryWidth -= lastWidth + len(gap)
 	}
-	if height > 0 {
-		s.detail = styles.Body.Render("Keep existing pins")
-		if m.cursor > 0 {
-			choice := m.review.Actors[m.cursor-1]
-			s.detail = ansi.Wrap(styles.Identity.Render(singleLine(choice.Canonical))+"\n"+styles.ID.Render(choice.ID), s.width, "")
-		}
-		s.detail += strings.Repeat("\n", max(0, height-1-strings.Count(s.detail, "\n")))
-	}
-}
-
-func (m *pinReview) previewView(s *reviewScreen) {
-	s.title = "Preview changes"
-	s.count = len(m.changed)
-	s.help = shortcuts(s.width, []shortcut{{"↑/↓", "Move"}, {"PgUp/PgDn", "Page"}, {"Enter", "Continue"}, {"Esc", "Back"}})
-	idWidth := 25
-	if s.width < 90 {
-		idWidth = 9
-	}
-	fieldWidth := max(1, (s.width-idWidth-9)/3)
-	s.header = "  " + cell("ENTRY", idWidth) + "  " + cell("NAME", fieldWidth) + "  " + cell("CURRENT", fieldWidth) + "   NEW ACTOR"
-	s.row = func(i int, focused bool) string {
-		j := m.changed[i]
+	s.columns = strings.TrimRight(indent+cell("Date", len(date))+gap+cell("Entry", entryWidth)+gap+last, " ")
+	keys = append(keys, shortcut{"Enter", "Read"}, shortcut{"Esc", "Back"})
+	s.footer = shortcuts(s.width, keys)
+	s.row = func(i int) string {
+		j := m.rows[i]
 		r := m.review.Rows[j]
-		id := r.Entry.ID
-		if idWidth == 9 {
-			id = sddmodel.ShortID(id)
+		focused := i == s.index
+		prefix := cursor(focused && m.page != choose)
+		if m.page == choose && len(m.marked) == 0 && focused {
+			prefix = "→ "
 		}
-		return cursor(focused) + styles.ID.Render(cell(id, idWidth)) + "  " + label(cell(singleLine(r.Name), fieldWidth), focused) + "  " +
-			styles.Inactive.Render(cell(m.actorLabel(r.Pin), fieldWidth)) + styles.Faint.Render(" → ") + label(m.actorLabel(m.targets[j]), focused)
+		value := ""
+		if shared {
+			if len(m.rows) > 1 {
+				prefix += checkmark(m.marked[j])
+			}
+			if m.targets[j] != "" {
+				value = m.actor(m.targets[j])
+			}
+		} else {
+			prefix += checkmark(m.changed(j))
+			if last != "" {
+				value = singleLine(r.Name)
+			}
+		}
+		summary := singleLine(r.Entry.FirstSummarySentence())
+		if r.Role || r.Assignment || (shared && len(g.Names) > 1) {
+			summary = fieldName(r) + "  " + summary
+		}
+		line := prefix + styles.Inactive.Render(r.Entry.Time.Format(date)) + gap + label(cell(summary, entryWidth), focused)
+		if value == "" {
+			return line
+		}
+		column := strings.Repeat(" ", s.width-lastWidth)
+		wrapped := strings.Split(ansi.Wrap(value, lastWidth, ""), "\n")
+		for i, part := range wrapped {
+			wrapped[i] = styles.Key.Render(part)
+		}
+		return line + gap + strings.Join(wrapped, "\n"+column)
 	}
-	s.detail = m.pinDetail(m.changed[m.cursor], s.width)
 }
 
-func (m *pinReview) pinDetail(i, width int) string {
-	row := m.review.Rows[i]
-	field := "actor_ids[" + singleLine(row.Name) + "]"
-	if row.Role {
-		field = "role ref (" + singleLine(row.Name) + ")"
+func moveKeys(count int) []shortcut {
+	if count < 2 {
+		return nil
 	}
-	entry := styles.ID.Render(row.Entry.ID) + "  " + styles.Key.Render(field)
-	pin := styles.Inactive.Render(cmp.Or(singleLine(row.Pin), "Unpinned"))
-	if row.Pin != m.targets[i] {
-		pin += styles.Faint.Render(" → ") + styles.ID.Render(m.targets[i])
-	}
-	return ansi.Wrap(entry+"\n"+pin, width, "")
+	return []shortcut{{"↑↓", "Move"}}
 }
 
-func (m *pinReview) detail() []string {
-	row := m.review.Rows[m.groups[m.group].rows[m.entry]]
-	body := ansi.Strip(row.Entry.Content)
-	return strings.Split(ansi.Wrap(body, max(1, min(m.width-1, 108)), ""), "\n")
-}
-
-func (m *pinReview) detailView(s *reviewScreen) {
-	g := m.groups[m.group]
-	s.title = "Inspect entry"
-	s.help = shortcuts(s.width, []shortcut{{"↑/↓", "Scroll"}, {"PgUp/PgDn", "Page"}, {"Esc", "Back"}})
-	lines := m.detail()
-	s.count = len(lines)
-	s.row = func(i int, focused bool) string { return styles.Body.Render(lines[i]) }
-	s.detail = m.pinDetail(g.rows[m.entry], s.width)
-}
-
-func (m *pinReview) confirmation() string {
-	entries := map[string]bool{}
-	for _, i := range m.changed {
-		entries[m.review.Rows[i].Entry.ID] = true
+func (m *pinReview) picker(s reviewScreen) string {
+	title := "Pin actor"
+	if len(m.marked) > 0 {
+		title = "Pin actor for " + quantity(len(m.marked), "entry", "entries")
 	}
-	title := styles.Heading.Render("Confirm changes")
-	summary := fmt.Sprintf("Pins  %d    Entries  %d", len(m.changed), len(entries))
-	return title + "\n" + styles.Body.Render(summary) + "\n\n" + m.confirm.View().Content
+	keys := append(moveKeys(len(m.choices)), shortcut{"Enter", "Choose"}, shortcut{"Esc", "Back"})
+	choices := reviewScreen{width: s.width, height: max(5, s.height-5), index: m.index, count: len(m.choices), title: styles.Heading.Render(title),
+		footer: shortcuts(s.width, keys)}
+	choices.row = func(i int) string {
+		id := m.choices[i]
+		name := m.actor(id)
+		if id == "" {
+			name = "Leave unpinned"
+		}
+		mark := styles.Inactive.Render("○ ")
+		count := ""
+		if n := m.current[id]; n > 0 {
+			if len(m.current) == 1 {
+				mark = styles.Key.Render("● ")
+			} else {
+				count = styles.Body.Render(fmt.Sprintf("%d of %d", n, len(m.marked)))
+			}
+		}
+		return s.item(cursor(i == m.index)+mark, label(name, i == m.index), count)
+	}
+	return choices.render()
 }

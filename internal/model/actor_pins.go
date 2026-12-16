@@ -21,29 +21,108 @@ type PinRow struct {
 	Entry *Entry
 	ActorField
 	Suggested string
+	Matches   []ActorMatch
 }
 
 type PinReview struct {
 	Rows   []PinRow
 	Actors []ActorMatch
+	Entry  *Entry
+	heads  map[string]string
 }
 
+func (r PinReview) ActorHeadID(id string) string { return cmp.Or(r.heads[id], id) }
+
 func (g *Graph) ReviewPins() PinReview {
-	r := PinReview{Actors: slices.Clone(g.actors.heads)}
-	for _, e := range g.Entries {
+	return g.reviewPins(g.Entries, nil)
+}
+
+func (g *Graph) ReviewEntryPins(input string) (PinReview, error) {
+	id, err := g.ResolveID(input)
+	if err != nil {
+		return PinReview{}, err
+	}
+	e := g.ByID[id]
+	if e == nil || e.Embedded {
+		return PinReview{}, fmt.Errorf("no writable entry %s", input)
+	}
+	return g.reviewPins([]*Entry{e}, e), nil
+}
+
+// A preferred match today cannot settle who used the name in an older entry.
+func (g *Graph) historicalMatches(name string) []ActorMatch {
+	var matches []ActorMatch
+	for _, m := range g.actors.names[actorKey(name)] {
+		if !slices.ContainsFunc(matches, func(a ActorMatch) bool { return a.HeadID == m.HeadID }) {
+			matches = append(matches, m.ActorMatch)
+		}
+	}
+	return matches
+}
+
+func (g *Graph) reviewPins(entries []*Entry, entry *Entry) PinReview {
+	r := PinReview{Entry: entry, Actors: slices.Clone(g.actors.heads), heads: make(map[string]string)}
+	for id, match := range g.actors.pins {
+		if match.HeadID != id {
+			r.heads[id] = match.HeadID
+		}
+	}
+	for _, e := range entries {
 		if e.Embedded {
 			continue
 		}
 		for _, f := range g.ActorFields(e) {
-			row := PinRow{Entry: e, ActorField: f}
-			if f.Pin == "" {
-				row.Suggested = g.actorFor(f.Name, "").ID
+			if entry == nil && f.Pin != "" {
+				continue
+			}
+			row := PinRow{Entry: e, ActorField: f, Matches: g.historicalMatches(f.Name)}
+			if len(row.Matches) == 0 {
+				continue
+			}
+			if entry == nil && len(row.Matches) == 1 {
+				row.Suggested = row.Matches[0].ID
 			}
 			r.Rows = append(r.Rows, row)
 		}
 	}
 	slices.SortFunc(r.Rows, func(a, b PinRow) int { return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Entry.ID, b.Entry.ID)) })
 	return r
+}
+
+type PinGroup struct {
+	Names   []string
+	Rows    []int
+	Matches []ActorMatch
+}
+
+func (r PinReview) Groups() []PinGroup {
+	var groups []PinGroup
+	type key struct{ head, name string }
+	index := map[key]int{}
+	for i, row := range r.Rows {
+		k := key{name: actorKey(row.Name)}
+		if len(row.Matches) == 1 {
+			k = key{head: row.Matches[0].HeadID}
+		}
+		j, ok := index[k]
+		if !ok {
+			j = len(groups)
+			index[k] = j
+			groups = append(groups, PinGroup{Matches: row.Matches})
+		}
+		g := &groups[j]
+		if !slices.Contains(g.Names, row.Name) {
+			g.Names = append(g.Names, row.Name)
+		}
+		g.Rows = append(g.Rows, i)
+	}
+	for _, group := range groups {
+		slices.SortStableFunc(group.Rows, func(a, b int) int { return cmp.Compare(r.Rows[a].Entry.ID, r.Rows[b].Entry.ID) })
+	}
+	slices.SortStableFunc(groups, func(a, b PinGroup) int {
+		return cmp.Compare(min(2, len(a.Matches)), min(2, len(b.Matches)))
+	})
+	return groups
 }
 
 func (g *Graph) CheckPinChange(c PinChange) error {

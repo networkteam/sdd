@@ -94,7 +94,7 @@ Capture resolves canonical names and aliases against [actors](/sdd/reference/ent
 
 A pin keeps the attribution when names change. Without a pin, reads resolve the stored name against the current graph. Ambiguous or undeclared names stay as written.
 
-Use `sdd actors resolve` to review matches on existing entries. You can apply the unambiguous matches together, choose different actors for entries that share a name or correct a pin. Preview the changes before confirming. The command keeps the original names.
+Run `sdd actors resolve` to pin actors on existing entries. Names appear once an actor declaration matches them. Names that only one actor has used are preselected. For shared names, choose an actor per entry or select several entries together. You can leave any entry unpinned. To correct a pin, run `sdd actors resolve <entry-id>`. Enter opens the selected group or entry. Move down past the last row or press Tab to reach Commit and Cancel. Committing saves only the selected pins and keeps the original names.
 
 ## Topics
 

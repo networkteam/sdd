@@ -3,6 +3,7 @@ package tui
 import (
 	"cmp"
 	"io"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/networkteam/sdd/internal/cliout"
@@ -12,92 +13,172 @@ import (
 type pinPage int
 
 const (
-	namesPage pinPage = iota
-	entriesPage
-	actorPage
-	detailPage
-	previewPage
-	confirmPage
+	overview pinPage = iota
+	correction
+	entries
+	choose
+	inspect
 )
 
-type pinGroup struct {
-	name   string
-	rows   []int
-	paused []string
+type pinFocus int
+
+const (
+	listFocus pinFocus = iota
+	commitFocus
+	cancelFocus
+)
+
+type position struct {
+	page  pinPage
+	index int
 }
 
 type pinReview struct {
-	review               sddmodel.PinReview
-	groups               []pinGroup
-	targets              []string
-	selected             map[int]bool
-	page, previewFrom    pinPage
-	group, entry, cursor int
-	width, height        int
-	changed              []int
-	confirm              confirmPromptModel
-	done, plain          bool
+	show    ShowEntries
+	err     error
+	review  sddmodel.PinReview
+	groups  []sddmodel.PinGroup
+	labels  map[string]string
+	targets []string
+	marked  map[int]bool
+	stack   []position
+	position
+	rows          []int
+	choices       []string
+	current       map[string]int
+	reader        entryReader
+	changes       []sddmodel.PinChange
+	focus         pinFocus
+	width, height int
+	plain         bool
 }
 
-func RunActorReview(r io.Reader, w io.Writer, review sddmodel.PinReview) ([]sddmodel.PinChange, error) {
+func RunActorReview(r io.Reader, w io.Writer, review sddmodel.PinReview, show ShowEntries) ([]sddmodel.PinChange, error) {
 	if len(review.Rows) == 0 {
 		return nil, nil
 	}
-	m := newPinReview(review)
+	m := newPinReview(review, show)
 	m.plain = !cliout.IsInteractive(w)
 	if _, err := runProgram(m, promptSurface, r, w); err != nil {
 		return nil, err
 	}
-	if !m.done {
+	if m.err != nil {
+		return nil, m.err
+	}
+	if len(m.changes) == 0 {
 		return nil, ErrPromptCancelled
 	}
-	var changes []sddmodel.PinChange
-	for _, i := range m.changed {
-		row := review.Rows[i]
-		changes = append(changes, sddmodel.PinChange{EntryID: row.Entry.ID, Name: row.Name, Role: row.Role, Before: row.Pin, After: m.targets[i]})
-	}
-	return changes, nil
+	return m.changes, nil
 }
 
-func newPinReview(review sddmodel.PinReview) *pinReview {
-	m := &pinReview{review: review, width: 80, height: 24, selected: map[int]bool{}}
-	for i, row := range review.Rows {
-		n := len(m.groups)
-		if n == 0 || m.groups[n-1].name != row.Name {
-			m.groups = append(m.groups, pinGroup{name: row.Name})
-			n++
-		}
-		g := &m.groups[n-1]
-		g.rows = append(g.rows, i)
-		m.targets = append(m.targets, cmp.Or(row.Pin, row.Suggested))
+func newPinReview(review sddmodel.PinReview, show ShowEntries) *pinReview {
+	m := &pinReview{review: review, show: show, width: 80, height: 24, marked: map[int]bool{}, labels: actorLabels(review.Actors)}
+	if review.Entry != nil {
+		m.page = correction
+	} else {
+		m.groups = review.Groups()
+	}
+	for _, r := range review.Rows {
+		m.targets = append(m.targets, cmp.Or(r.Pin, r.Suggested))
 	}
 	return m
 }
 
 func (m *pinReview) Init() tea.Cmd { return nil }
 
-func (m *pinReview) changes() []int {
-	var rows []int
-	for i, row := range m.review.Rows {
-		if m.targets[i] != row.Pin {
-			rows = append(rows, i)
+func (m *pinReview) open(page pinPage) {
+	m.stack = append(m.stack, m.position)
+	m.position = position{page: page}
+}
+
+func (m *pinReview) back() tea.Cmd {
+	if len(m.stack) == 0 {
+		return tea.Quit
+	}
+	if m.page == entries {
+		clear(m.marked)
+	}
+	n := len(m.stack) - 1
+	m.position = m.stack[n]
+	m.stack = m.stack[:n]
+	return nil
+}
+
+func (m *pinReview) group() sddmodel.PinGroup {
+	if len(m.stack) == 0 {
+		return m.groups[m.index]
+	}
+	return m.groups[m.stack[0].index]
+}
+
+func (m *pinReview) changed(i int) bool { return m.targets[i] != m.review.Rows[i].Pin }
+
+func (m *pinReview) changeCount() int {
+	n := 0
+	for i := range m.targets {
+		if m.changed(i) {
+			n++
 		}
 	}
-	return rows
+	return n
+}
+
+func (m *pinReview) commit() tea.Cmd {
+	m.changes = nil
+	for i, r := range m.review.Rows {
+		if !m.changed(i) {
+			continue
+		}
+		target := m.targets[i]
+		m.changes = append(m.changes, sddmodel.PinChange{EntryID: r.Entry.ID, Name: r.Name, Role: r.Role, Before: r.Pin, After: target})
+	}
+	if len(m.changes) == 0 {
+		return nil
+	}
+	return tea.Quit
+}
+
+func (m *pinReview) buttons(k string) tea.Cmd {
+	switch k {
+	case "esc":
+		return tea.Quit
+	case "tab", "shift+tab", "up", "k":
+		m.focus = listFocus
+	case "left", "right":
+		if m.focus == commitFocus {
+			m.focus = cancelFocus
+		} else if m.changeCount() > 0 {
+			m.focus = commitFocus
+		}
+	case "enter":
+		if m.focus == cancelFocus {
+			return tea.Quit
+		}
+		return m.commit()
+	}
+	return nil
+}
+
+func (m *pinReview) focusActions(reverse bool) {
+	if m.page != overview && m.page != correction {
+		return
+	}
+	m.focus = cancelFocus
+	if !reverse && m.changeCount() > 0 {
+		m.focus = commitFocus
+	}
 }
 
 func (m *pinReview) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if size, ok := msg.(tea.WindowSizeMsg); ok {
-		m.width, m.height = max(1, size.Width), max(1, size.Height)
-		if m.page == detailPage {
-			m.cursor = min(m.cursor, len(m.detail())-1)
+		if size.Width <= 0 || size.Height <= 0 {
+			return m, nil
 		}
-	}
-	if m.page == confirmPage {
-		next, cmd := m.confirm.Update(msg)
-		m.confirm = next.(confirmPromptModel)
-		m.done = m.confirm.result()
-		return m, cmd
+		m.width, m.height = size.Width, size.Height
+		if m.page == inspect {
+			m.reader.resize(m.width, m.height)
+		}
+		return m, tea.ClearScreen
 	}
 	key, ok := msg.(tea.KeyPressMsg)
 	if !ok {
@@ -107,144 +188,204 @@ func (m *pinReview) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if k == "ctrl+c" || k == "q" {
 		return m, tea.Quit
 	}
-	if k == "esc" {
-		switch m.page {
-		case namesPage:
+	if m.width < 32 || m.height < 10 {
+		if k == "esc" {
 			return m, tea.Quit
-		case previewPage:
-			m.page = m.previewFrom
-		case entriesPage:
-			m.page = namesPage
-			clear(m.selected)
-		case actorPage, detailPage:
-			m.page = entriesPage
 		}
 		return m, nil
 	}
-	if k == "p" && (m.page == namesPage || m.page == entriesPage) {
-		m.changed = m.changes()
-		if len(m.changed) > 0 {
-			m.previewFrom = m.page
-			m.page = previewPage
-			m.cursor = 0
-		}
-		return m, nil
-	}
-	g := m.groups[m.group]
-	limit, idx := len(m.groups), &m.group
-	switch m.page {
-	case entriesPage:
-		idx, limit = &m.entry, len(g.rows)
-	case actorPage:
-		idx, limit = &m.cursor, len(m.review.Actors)+1
-	case detailPage:
-		idx, limit = &m.cursor, len(m.detail())
-	case previewPage:
-		idx, limit = &m.cursor, len(m.changed)
+	if m.focus != listFocus {
+		return m, m.buttons(k)
 	}
 	switch k {
-	case "up", "k":
-		*idx = max(0, *idx-1)
-	case "down", "j":
-		*idx = min(limit-1, *idx+1)
-	case "pgup":
-		*idx = max(0, *idx-m.screen().pageSize())
-	case "pgdown":
-		*idx = min(limit-1, *idx+m.screen().pageSize())
-	case "home":
-		*idx = 0
-	case "end":
-		*idx = limit - 1
+	case "esc":
+		return m, m.back()
+	case "left":
+		if len(m.stack) > 0 {
+			return m, m.back()
+		}
+		return m, nil
+	case "tab", "shift+tab":
+		m.focusActions(k == "shift+tab")
+		return m, nil
+	}
+	if m.page == inspect {
+		if k == "enter" {
+			return m, m.back()
+		}
+		return m, m.reader.update(key)
+	}
+	switch k {
+	case "up", "k", "down", "j", "pgup", "pgdown", "home", "end":
+		n := m.count()
+		step := max(1, m.height-9)
+		switch k {
+		case "up", "k":
+			m.index--
+		case "down", "j":
+			if m.index == n-1 {
+				m.focusActions(false)
+			} else {
+				m.index++
+			}
+		case "pgup":
+			m.index -= step
+		case "pgdown":
+			m.index += step
+		case "home":
+			m.index = 0
+		case "end":
+			m.index = n - 1
+		}
+		m.index = min(n-1, max(0, m.index))
 	default:
-		return m, m.action(k, g)
+		return m, m.action(k)
 	}
 	return m, nil
 }
 
-func (m *pinReview) action(k string, g pinGroup) tea.Cmd {
+func (m *pinReview) count() int {
 	switch m.page {
-	case namesPage:
-		switch k {
-		case "enter":
-			m.page = entriesPage
-			m.entry = 0
-		case "space", " ":
-			m.toggleGroup(&m.groups[m.group])
+	case overview:
+		return len(m.groups)
+	case correction:
+		return len(m.review.Rows)
+	case entries:
+		return len(m.rows)
+	case choose:
+		return len(m.choices)
+	default:
+		return 0
+	}
+}
+
+func (m *pinReview) action(k string) tea.Cmd {
+	space := k == "space" || k == " "
+	switch m.page {
+	case overview:
+		g := m.group()
+		switch {
+		case k == "enter":
+			m.rows = g.Rows
+			m.open(entries)
+			return tea.ClearScreen
+		case space && len(g.Matches) == 1:
+			enable := !slices.ContainsFunc(g.Rows, m.changed)
+			for _, i := range g.Rows {
+				m.toggle(i, enable)
+			}
 		}
-	case entriesPage:
-		i := g.rows[m.entry]
+	case correction:
 		switch k {
-		case "space", " ":
-			if m.selected[i] {
-				delete(m.selected, i)
-			} else {
-				m.selected[i] = true
-			}
-		case "a":
-			if len(m.selected) == len(g.rows) {
-				clear(m.selected)
-			} else {
-				for _, j := range g.rows {
-					m.selected[j] = true
-				}
-			}
 		case "i":
-			m.page = detailPage
-			m.cursor = 0
+			return m.read(m.index)
 		case "enter":
-			m.page = actorPage
-			m.cursor = 0
+			m.choose(m.index)
 		}
-	case detailPage:
+	case entries:
+		i := m.rows[m.index]
 		if k == "enter" {
-			m.page = entriesPage
+			return m.read(i)
 		}
-	case actorPage:
-		if k == "enter" {
-			m.groups[m.group].paused = nil
-			if len(m.selected) == 0 {
-				m.selected[g.rows[m.entry]] = true
+		g := m.group()
+		switch {
+		case space && len(g.Matches) == 1:
+			m.toggle(i, !m.changed(i))
+		case space && len(g.Matches) > 1 && len(m.rows) > 1:
+			if m.marked[i] {
+				delete(m.marked, i)
+			} else {
+				m.marked[i] = true
 			}
-			for i := range m.selected {
-				m.targets[i] = m.review.Rows[i].Pin
-				if m.cursor > 0 {
-					m.targets[i] = m.review.Actors[m.cursor-1].ID
+		case k == "ctrl+a" && len(g.Matches) > 1 && len(m.rows) > 1:
+			if len(m.marked) == len(m.rows) {
+				clear(m.marked)
+			} else {
+				for _, j := range m.rows {
+					m.marked[j] = true
 				}
 			}
-			clear(m.selected)
-			m.page = entriesPage
+		case k == "a" && len(g.Matches) > 1:
+			m.choose(i)
 		}
-	case previewPage:
-		if k == "enter" {
-			m.page = confirmPage
-			m.confirm = newConfirmPromptModel(ConfirmPrompt{Prompt: "Apply and commit these changes?"})
-			m.confirm.width = m.width
-			return m.confirm.Init()
+	case choose:
+		if k != "enter" {
+			return nil
+		}
+		choice := m.choices[m.index]
+		m.back()
+		if m.page == correction {
+			m.targets[m.index] = choice
+		} else if len(m.marked) == 0 {
+			m.targets[m.rows[m.index]] = choice
+		} else {
+			for i := range m.marked {
+				m.targets[i] = choice
+			}
+			clear(m.marked)
 		}
 	}
 	return nil
 }
 
-func (m *pinReview) toggleGroup(g *pinGroup) {
-	if g.paused != nil {
-		for j, i := range g.rows {
-			m.targets[i] = g.paused[j]
+func (m *pinReview) read(i int) tea.Cmd {
+	reader, err := newEntryReader(m.show, m.review.Rows[i].Entry.ID, m.width, m.height, m.plain)
+	if err != nil {
+		m.err = err
+		return tea.Quit
+	}
+	m.reader = reader
+	m.open(inspect)
+	return nil
+}
+
+func (m *pinReview) toggle(i int, enable bool) {
+	m.targets[i] = ""
+	if enable {
+		m.targets[i] = m.review.Rows[i].Suggested
+	}
+}
+
+func (m *pinReview) options(i int) []string {
+	r := m.review.Rows[i]
+	var options []string
+	for _, a := range r.Matches {
+		target := a.ID
+		if a.HeadID == m.review.ActorHeadID(r.Pin) {
+			target = r.Pin
 		}
-		g.paused = nil
+		options = append(options, target)
+	}
+	if r.Pin != "" && !slices.Contains(options, r.Pin) {
+		options = append(options, r.Pin)
+	}
+	return options
+}
+
+func (m *pinReview) choose(i int) {
+	m.choices = m.options(i)
+	m.current = make(map[string]int)
+	if len(m.marked) == 0 {
+		m.current[m.targets[i]] = 1
+	} else {
+		for j := range m.marked {
+			m.current[m.targets[j]]++
+		}
+	}
+	if m.review.Rows[i].Pin == "" && m.current[""] < max(1, len(m.marked)) {
+		m.choices = append(m.choices, "")
+	}
+	if len(m.choices) == 1 {
+		m.targets[i] = m.choices[0]
 		return
 	}
-	for _, i := range g.rows {
-		if m.targets[i] != m.review.Rows[i].Pin {
-			g.paused = make([]string, len(g.rows))
-			for j, r := range g.rows {
-				g.paused[j], m.targets[r] = m.targets[r], m.review.Rows[r].Pin
+	m.open(choose)
+	if len(m.current) == 1 {
+		for j, id := range m.choices {
+			if m.current[id] > 0 {
+				m.index = j
+				break
 			}
-			return
-		}
-	}
-	for _, i := range g.rows {
-		if id := m.review.Rows[i].Suggested; id != "" {
-			m.targets[i] = id
 		}
 	}
 }

@@ -74,10 +74,11 @@ func TestAttributionAfterRenameMergeAndReuse(t *testing.T) {
 	if len(g.Filter(model.GraphFilter{Participants: []string{"Jo"}})) != 0 {
 		t.Fatal("newcomer acquired pinned work")
 	}
-	for _, row := range g.ReviewPins().Rows {
-		if row.Suggested != "" {
-			t.Fatalf("repeated migration: %+v", row)
-		}
+	if got := g.ReviewPins().ActorHeadID(firstActor); got != thirdActor {
+		t.Fatalf("review uses historical actor %s instead of %s", got, thirdActor)
+	}
+	if rows := g.ReviewPins().Rows; len(rows) != 0 {
+		t.Fatalf("repeated migration: %+v", rows)
 	}
 }
 
@@ -115,7 +116,7 @@ func TestActorDependencyLookup(t *testing.T) {
 	b.Aliases = []string{"Jo"}
 	c := chainEntry(t, thirdActor, model.KindActor, "Jo")
 	retired := &model.Entry{ID: "20261202-120000-d-prc-xxx", Kind: model.KindDirective, Type: model.TypeDecision, Closes: []string{a.ID}}
-	e := &model.Entry{ID: "20261202-130000-s-tac-zzz", Participants: []string{"Robin"}}
+	e := &model.Entry{ID: "20261202-130000-s-tac-zzz", Participants: []string{"Robin", "Jo"}}
 	g := model.NewGraph([]*model.Entry{a, retired, e})
 	multi := model.NewMultiGraph(g, []model.RepoID{near}, func(id model.RepoID) (*model.Graph, error) {
 		if id == near {
@@ -136,7 +137,70 @@ func TestActorDependencyLookup(t *testing.T) {
 	if role.Actor != "Robin" || g.RolePin(role) != model.CrossRepoID(near, b.ID) {
 		t.Fatalf("role: %+v", role)
 	}
+	if rows := g.ReviewPins().Rows; len(rows) != 2 || rows[0].Name != "Jo" || rows[0].Suggested != "" || len(rows[0].Matches) != 3 {
+		t.Fatalf("review omitted a hidden or retired Jo: %+v", rows)
+	}
 	if slices.ContainsFunc(e.Warnings, func(w model.Warning) bool { return w.Field == "participants" }) {
 		t.Fatal(e.Warnings)
+	}
+}
+
+func TestReviewSeparatesHistoricalMatchesFromCurrentLookup(t *testing.T) {
+	old := chainEntry(t, firstActor, model.KindActor, "Sam Green")
+	old.Aliases = []string{"Sam"}
+	active := chainEntry(t, secondActor, model.KindActor, "Sam Walker")
+	active.Aliases = []string{"Sam"}
+	retired := &model.Entry{ID: "20261204-110000-d-prc-ret", Kind: model.KindDirective, Type: model.TypeDecision, Closes: []string{old.ID}}
+	work := &model.Entry{ID: "20261201-130000-s-tac-xyz", Participants: []string{"Sam"}}
+	g := model.NewGraph([]*model.Entry{old, active, retired, work})
+	if names := g.ActorNames(work, work.Participants); !slices.Equal(names, []string{"Sam Walker"}) {
+		t.Fatal(names)
+	}
+	rows := g.ReviewPins().Rows
+	if len(rows) != 1 || rows[0].Suggested != "" || len(rows[0].Matches) != 2 || !rows[0].Matches[1].Retired {
+		t.Fatal(rows)
+	}
+	work.ActorIDs = map[string]string{"Sam": old.ID}
+	if len(g.ReviewPins().Rows) != 0 {
+		t.Fatal("retirement reopened a saved pin")
+	}
+	correction, err := g.ReviewEntryPins(work.ID)
+	if err != nil || len(correction.Rows) != 1 || correction.Rows[0].Pin != old.ID {
+		t.Fatal(correction, err)
+	}
+}
+
+func TestReviewGroupsAliasesAcrossMergedDeclarations(t *testing.T) {
+	a := chainEntry(t, firstActor, model.KindActor, "Jonas")
+	b := chainEntry(t, secondActor, model.KindActor, "Jonas")
+	c := chainEntry(t, thirdActor, model.KindActor, "Jonas Lee", firstActor, secondActor)
+	old := &model.Entry{ID: "20261202-110000-s-tac-xyz", Participants: []string{"Jonas"}}
+	recent := &model.Entry{ID: "20261204-110000-s-tac-abc", Participants: []string{"Jonas Lee"}}
+	review := model.NewGraph([]*model.Entry{a, b, c, old, recent}).ReviewPins()
+	groups := review.Groups()
+	if len(groups) != 1 || len(groups[0].Rows) != 2 || len(groups[0].Names) != 2 {
+		t.Fatal(groups)
+	}
+	for _, r := range review.Rows {
+		if review.ActorHeadID(r.Suggested) != thirdActor {
+			t.Fatal(r)
+		}
+	}
+}
+
+func TestReviewWaitsForMatchingActor(t *testing.T) {
+	entry := &model.Entry{ID: "20261202-100000-s-tac-xyz", Participants: []string{"Kate"}}
+	g := model.NewGraph([]*model.Entry{entry})
+	if len(g.ReviewPins().Rows) != 0 {
+		t.Fatal("no actor to pin")
+	}
+	if review, err := g.ReviewEntryPins(entry.ID); err != nil || len(review.Rows) != 0 {
+		t.Fatalf("unexpected correction: %v, %v", review.Rows, err)
+	}
+	actor := chainEntry(t, firstActor, model.KindActor, "Katherine Lee")
+	actor.Aliases = []string{"Kate"}
+	g = model.NewGraph([]*model.Entry{entry, actor})
+	if rows := g.ReviewPins().Rows; len(rows) != 1 || rows[0].Suggested != actor.ID {
+		t.Fatal(rows)
 	}
 }

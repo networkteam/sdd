@@ -61,58 +61,96 @@ func label(s string, active bool) string {
 	return styles.Body.Render(s)
 }
 
-// Each item occupies exactly one line. The selected item's full values
-// belong in the detail area so moving the cursor cannot resize the list.
 type reviewScreen struct {
-	width, height                     int
-	title, meta, header, detail, help string
-	index, count                      int
-	row                               func(i int, focused bool) string
-}
-
-func (s reviewScreen) pageSize() int {
-	lines := 3 + strings.Count(s.help, "\n") + 1
-	if s.header != "" {
-		lines += 2
-	}
-	if s.detail != "" {
-		lines += 2 + strings.Count(s.detail, "\n")
-	}
-	return max(1, s.height-lines)
+	width, height, index, count      int
+	title, subtitle, columns, footer string
+	row                              func(int) string
 }
 
 func (s reviewScreen) render() string {
-	n := s.pageSize()
-	meta := s.meta
-	if n < s.count {
-		if meta != "" {
-			meta += "  ·  "
-		}
-		meta += fmt.Sprintf("%d/%d", s.index+1, s.count)
+	lines := []string{s.title}
+	if s.subtitle != "" {
+		lines = append(lines, strings.Split(s.subtitle, "\n")...)
 	}
-	gap := s.width - ansi.StringWidth(meta) - ansi.StringWidth(s.title)
-	var b strings.Builder
-	if gap < 2 {
-		b.WriteString(ansi.Truncate(styles.Heading.Render(s.title)+"  "+styles.Body.Render(meta), s.width, "…"))
+	footer := strings.Split(s.footer, "\n")
+	if s.columns != "" {
+		if s.height-len(footer) >= 8 {
+			lines = append(lines, "")
+		}
+		lines = append(lines, styles.Key.Render(s.columns))
 	} else {
-		b.WriteString(styles.Heading.Render(s.title))
-		if meta != "" {
-			b.WriteString(strings.Repeat(" ", gap) + styles.Body.Render(meta))
+		lines = append(lines, "")
+	}
+	available := s.height - len(lines) - len(footer)
+	rows := strings.Split(s.row(s.index), "\n")
+	room := max(1, available-1)
+	if len(rows) > room {
+		room = max(1, available)
+		if rows[0] == "" {
+			rows = rows[1:]
 		}
 	}
-	b.WriteString("\n\n")
-	if s.header != "" {
-		b.WriteString(styles.Key.Render(ansi.Truncate(s.header, s.width, "…")) + "\n")
-		b.WriteString(styles.Faint.Render(strings.Repeat("─", s.width)) + "\n")
+	start, end := s.index, s.index+1
+	for start > 0 && len(rows) < room/2 {
+		prev := strings.Split(s.row(start-1), "\n")
+		if len(prev)+len(rows) > room {
+			break
+		}
+		rows = append(prev, rows...)
+		start--
 	}
-	start := max(0, min(s.index-n/2, s.count-n))
-	for i := start; i < min(start+n, s.count); i++ {
-		line := s.row(i, i == s.index)
-		b.WriteString(ansi.Truncate(line, s.width, "…") + "\n")
+	for end < s.count {
+		next := strings.Split(s.row(end), "\n")
+		if len(rows)+len(next) > room {
+			break
+		}
+		rows = append(rows, next...)
+		end++
 	}
-	if s.detail != "" {
-		b.WriteString("\n" + s.detail + "\n")
+	for start > 0 {
+		prev := strings.Split(s.row(start-1), "\n")
+		if len(prev)+len(rows) > room {
+			break
+		}
+		rows = append(prev, rows...)
+		start--
 	}
-	b.WriteString("\n" + s.help)
-	return b.String()
+	if end < s.count || start > 0 {
+		counter := fmt.Sprintf("%d/%d", s.index+1, s.count)
+		lines[0] = s.pair(s.title, styles.Inactive.Render(counter))
+	}
+	if rows[0] == "" {
+		rows = rows[1:]
+	}
+	lines = append(lines, rows[:min(room, len(rows))]...)
+	if len(lines)+len(footer) < s.height {
+		lines = append(lines, "")
+	}
+	lines = append(lines, footer...)
+	for i, line := range lines {
+		lines[i] = ansi.Truncate(line, s.width, "…")
+	}
+	return strings.Join(lines[:min(s.height, len(lines))], "\n")
+}
+
+func (s reviewScreen) pair(left, right string) string {
+	available := max(1, s.width-ansi.StringWidth(right)-2)
+	return cell(left, available) + "  " + right
+}
+
+func (s reviewScreen) item(prefix, text, count string) string {
+	indent := strings.Repeat(" ", ansi.StringWidth(prefix))
+	w := max(1, s.width-len(indent))
+	wrapped := strings.Split(ansi.Wrap(text, w, ""), "\n")
+	if count != "" {
+		if ansi.StringWidth(wrapped[0])+2+ansi.StringWidth(count) <= w {
+			wrapped[0] = s.pair(prefix+wrapped[0], count)
+		} else {
+			wrapped[0] = prefix + wrapped[0]
+			wrapped = append(wrapped, count)
+		}
+	} else {
+		wrapped[0] = prefix + wrapped[0]
+	}
+	return strings.Join(wrapped, "\n"+indent)
 }

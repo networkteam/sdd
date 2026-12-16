@@ -1,3 +1,3 @@
 package query
 
-type ActorPinsQuery struct{ GraphDir string }
+type ActorPinsQuery struct{ EntryID string }
