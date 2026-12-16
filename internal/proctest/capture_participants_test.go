@@ -1,6 +1,7 @@
 package proctest_test
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -134,5 +135,29 @@ func TestCaptureFocusPinsDefaultAndInvolvement(t *testing.T) {
 	entry := confirmCapture(t, world, session, serve.Instance)
 	if entry.ActorIDs["Christopher"] != identityActorID || !slices.Equal(entry.FocusActors, []string{"Christopher"}) || !slices.Equal(entry.Involvement[0].Actors, []string{"Christopher"}) {
 		t.Fatal(entry)
+	}
+}
+
+func TestCaptureFocusSeparatesActorsWithTheSameCanonical(t *testing.T) {
+	joseph := &model.Entry{ID: identityActorID, Type: model.TypeSignal, Kind: model.KindActor, Layer: model.LayerProcess, Canonical: "Jo", Aliases: []string{"Joseph"}, Content: "Joseph."}
+	joanna := &model.Entry{ID: "20260602-100000-s-prc-two", Type: model.TypeSignal, Kind: model.KindActor, Layer: model.LayerProcess, Canonical: "Jo", Aliases: []string{"Joanna"}, Content: "Joanna."}
+	robin := &model.Entry{ID: "20260603-100000-s-prc-rob", Type: model.TypeSignal, Kind: model.KindActor, Layer: model.LayerProcess, Canonical: "Robin", Aliases: []string{"Rob"}, Content: "Robin."}
+	entries := append(captureFixtureEntries(), joseph, joanna, robin)
+	world := proctest.NewWorld(t, proctest.WithEntries(entries...))
+	session := world.Open(t, "focus-same-name")
+	session.LogRead(t, "show", []string{captureRefID}, nil)
+	serve := session.Start(t, "capture", nil)
+	draft := focusDraft()
+	draft["participants"] = []any{"Joseph", "Rob"}
+	draft["focusActors"] = []any{"Joanna"}
+	draft["involvement"] = []any{map[string]any{"target": captureRefID, "actors": []any{"Joseph"}}}
+	serve = session.Report(t, serve.Instance, draft)
+	proctest.RequireStep(t, serve, "playback")
+	entry := confirmCapture(t, world, session, serve.Instance)
+	if !slices.Equal(entry.Participants, []string{"Joseph", "Robin"}) || !slices.Equal(entry.FocusActors, []string{"Joanna"}) || !slices.Equal(entry.Involvement[0].Actors, []string{"Joseph"}) {
+		t.Errorf("saved participants %v, focus %v and involvement %v", entry.Participants, entry.FocusActors, entry.Involvement)
+	}
+	if !maps.Equal(entry.ActorIDs, map[string]string{"Joseph": joseph.ID, "Joanna": joanna.ID, "Robin": robin.ID}) {
+		t.Errorf("saved pins %v", entry.ActorIDs)
 	}
 }

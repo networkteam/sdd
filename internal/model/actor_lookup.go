@@ -192,18 +192,54 @@ func (g *Graph) matchesParticipant(e *Entry, names []string) bool {
 	return false
 }
 
+// All non-role fields share actor_ids. Reserve both the recorded names and
+// the proposed canonicals before rewriting any field, including unpinned names.
+func (g *Graph) pinNames(e *Entry) (names, pins map[string]string) {
+	matches := make(map[string]ActorMatch)
+	owners := make(map[string]string)
+	maps.Copy(owners, e.ActorIDs)
+	reserve := func(name, id string) {
+		if other, ok := owners[name]; ok && other != id {
+			owners[name] = ""
+			return
+		}
+		owners[name] = id
+	}
+	for _, field := range g.ActorFields(e) {
+		if field.Role {
+			continue
+		}
+		actor := g.actorFor(field.Name, field.Pin)
+		reserve(field.Name, actor.ID)
+		if actor.ID != "" {
+			reserve(actor.Canonical, actor.ID)
+			matches[field.Name] = actor
+		}
+	}
+	pins = maps.Clone(e.ActorIDs)
+	if pins == nil && len(matches) > 0 {
+		pins = make(map[string]string)
+	}
+	names = make(map[string]string, len(matches))
+	for name, actor := range matches {
+		stored := name
+		if owners[actor.Canonical] == actor.ID {
+			stored = actor.Canonical
+		}
+		names[name] = stored
+		pins[stored] = actor.ID
+	}
+	return names, pins
+}
+
 // PinActors resolves the draft before validation, leaving the caller's slices untouched.
 func (g *Graph) PinActors(e *Entry) {
-	pins := maps.Clone(e.ActorIDs)
+	stored, pins := g.pinNames(e)
 	pin := func(names []string) []string {
 		out := slices.Clone(names)
 		for i, name := range names {
-			if a := g.actorFor(name, e.ActorIDs[name]); a.ID != "" {
-				if pins == nil {
-					pins = map[string]string{}
-				}
-				out[i] = a.Canonical
-				pins[a.Canonical] = a.ID
+			if resolved, ok := stored[name]; ok {
+				out[i] = resolved
 			}
 		}
 		return out

@@ -90,7 +90,7 @@ The grade is about the evidence, not about how sure anyone feels. A fact needs s
 
 The people whose reasoning shaped the entry, and the people who acknowledged its consequences, for example by agreeing to a decision. When the entry is questioned later, the dialogue returns to them. Attending a meeting is not taking part. Omit the drafting agent when a person confirms the entry. An agent capturing on its own lists itself alone.
 
-Capture resolves canonical names and aliases against [actors](/sdd/reference/entry-kinds/#actor) in this project and its dependencies. It writes the current canonical name and records the matched actor entry ID in `actor_ids`. The same map covers names in focus and involvement lists. A role uses a ref for its holder.
+Capture resolves canonical names and aliases against [actors](/sdd/reference/entry-kinds/#actor) in this project and its dependencies. It normally writes the current canonical name and records the matched actor entry ID in `actor_ids`. Participants, focus actors and involvement lists share this map. If two people would share a key, capture keeps their distinct recorded names. A role uses a ref for its holder.
 
 A pin keeps the attribution when names change. Without a pin, reads resolve the stored name against the current graph. Ambiguous or undeclared names stay as written.
 

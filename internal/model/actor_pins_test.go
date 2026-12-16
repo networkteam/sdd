@@ -1,6 +1,7 @@
 package model_test
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -202,5 +203,32 @@ func TestReviewIncludesUndeclaredNames(t *testing.T) {
 	g = model.NewGraph([]*model.Entry{entry, actor})
 	if rows := g.ReviewPins().Rows; len(rows) != 1 || rows[0].Suggested != actor.ID {
 		t.Fatal(rows)
+	}
+}
+
+func TestPinActorsKeepsDistinctKeysForSharedCanonical(t *testing.T) {
+	joseph := chainEntry(t, firstActor, model.KindActor, "Jo")
+	joseph.Aliases = []string{"Joseph"}
+	joanna := chainEntry(t, secondActor, model.KindActor, "Jo")
+	joanna.Aliases = []string{"Joanna"}
+	g := model.NewGraph([]*model.Entry{joseph, joanna})
+	for _, tc := range []struct {
+		label                            string
+		participants, focus, involvement []string
+		existing, want                   map[string]string
+	}{
+		{"participants", []string{"Joseph", "Joanna"}, nil, nil, nil, map[string]string{"Joseph": firstActor, "Joanna": secondActor}},
+		{"across fields", []string{"Joanna"}, []string{"Joseph"}, []string{"Joanna"}, nil, map[string]string{"Joseph": firstActor, "Joanna": secondActor}},
+		{"involvement only collision", nil, []string{"Joanna"}, []string{"Joseph"}, nil, map[string]string{"Joseph": firstActor, "Joanna": secondActor}},
+		{"ambiguous stays unpinned", []string{"Jo", "Joseph"}, nil, nil, nil, map[string]string{"Joseph": firstActor}},
+		{"explicit pin keeps its key", []string{"Joanna", "Jo"}, nil, nil, map[string]string{"Jo": firstActor}, map[string]string{"Joanna": secondActor, "Jo": firstActor}},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			e := &model.Entry{Participants: tc.participants, FocusActors: tc.focus, ActorIDs: tc.existing, Involvement: []model.Involvement{{Actors: tc.involvement, ActorsSet: true}}}
+			g.PinActors(e)
+			if !slices.Equal(e.Participants, tc.participants) || !slices.Equal(e.FocusActors, tc.focus) || !slices.Equal(e.Involvement[0].Actors, tc.involvement) || !maps.Equal(e.ActorIDs, tc.want) {
+				t.Fatalf("participants %v, focus %v, involvement %v, pins %v", e.Participants, e.FocusActors, e.Involvement[0].Actors, e.ActorIDs)
+			}
+		})
 	}
 }
