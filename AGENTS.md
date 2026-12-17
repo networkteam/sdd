@@ -158,6 +158,7 @@ Skills are **source-of-truth as agent-neutral templates in `internal/bundledskil
 
 ## Git rules
 
+- **Keep baseline checks out of PR descriptions.** Omit lint, vet, tests and other routine CI checks, including their results. Include a verification section only for work beyond CI, such as a terminal walkthrough or a migration on a disposable graph.
 - **Use Conventional Commits for every new non-merge commit not created by SDD tooling.** Use a lowercase type, an optional scope in parentheses, a colon and an imperative subject, for example `feat: add search synchronization` or `fix(search): verify returned candidates`. Types in use: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `build`. Reserve the `sdd` prefix exclusively for commits created by SDD tooling; never use it for manual or agent-authored commits. Keep the body short: when the why lives in the SDD graph, reference the entry by its full ID instead of repeating the reasoning. Merge commits may retain Git's generated merge message.
 - **Never commit compiled binaries.** `bin/sdd` is in `.gitignore` and must stay there. Rebuild locally.
 - **Stage and commit by explicit path.** Never `git add -A` or `git add .`. For non-merge manual commits, use `git commit -- path/to/file …` so unrelated staged changes from concurrent sessions or WIP markers are excluded.
