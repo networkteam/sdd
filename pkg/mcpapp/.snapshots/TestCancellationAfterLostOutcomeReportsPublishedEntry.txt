@@ -17,7 +17,9 @@ cancellation:
 goal: put the choice to the user and relay their answer verbatim
 instance: i_2
 instructions: |
-  Play back to the user: Test capture entry: the fixture oscillation gap also shows up in integration tests. This entry exists to verify the engine write path end to end.
+  Play back to the user: # Draft fixture entry
+
+  Test capture entry: the fixture oscillation gap also shows up in integration tests. This entry exists to verify the engine write path end to end.
 
   Cancelled operation "newEntry". Returned to the "playback" interaction without advancing it. It left: entry 20260921-120000-s-tac-op1, published. Nothing is cleaned up. Confirming again starts a new operation with new identifiers.
 pending_chooser:

@@ -109,6 +109,12 @@ A topic contains every topic below it. An entry labeled `shop/pre-orders/payment
 
 Topics work only when labels are reused. Your agent proposes topics already in use. It adds a new topic only when none fits, and prefers to place it below a related one, the way `shop/pre-orders/payment` sits below `shop/pre-orders`. An [annotation](/sdd/reference/entry-kinds/#annotation) can add topics to the entries it points at.
 
+## Title
+
+The title names the entry in brief listings and in the commit that records it. The author writes it as the first line of the entry text, a `# ` heading, and sdd stores it in the frontmatter as `title` too. sdd checks the title against the title rule and refuses a title that another entry already uses, unless that entry is superseded.
+
+Entries recorded before titles existed have no frontmatter title. `sdd summarize --all` gives them a generated title. `sdd summarize <id> --title <title>` sets the title of one entry by hand, if its text does not start with a title heading.
+
 ## Summary
 
 A language model writes the summary when the entry is recorded, in the graph's configured language. Its first sentence says what the entry observes, commits to or records; the rest says how it relates to the entries it links to directly. Your agent compares the summary with the entry and corrects it if it drifted.

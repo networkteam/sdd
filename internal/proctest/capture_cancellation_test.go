@@ -53,6 +53,10 @@ func TestCapture_CancellationLeavesPublishedEffectsAndAllowsFreshConfirmation(t 
 	if err != nil || string(attachment.Page.Content) != "The immutable supporting record." {
 		t.Fatalf("cancel removed published attachment: %+v, %v", attachment, err)
 	}
+	// The cancelled entry stays published under the draft's title, so the
+	// fresh observation needs a title of its own.
+	serve = session.Answer(t, instance, "playback", "adjust", map[string]any{"body": "# Fresh fixture observation gap\n\nA tactical gap: the fixture observes something."}, "retitle the fresh observation")
+	proctest.RequireStep(t, serve, "playback")
 	serve = session.Answer(t, instance, "playback", "confirm", nil, "publish a fresh observation")
 	proctest.RequireStep(t, serve, "verifySummary")
 	serve = session.Answer(t, instance, "verifySummary", "faithful", map[string]any{"fidelityNote": "matches"}, "")

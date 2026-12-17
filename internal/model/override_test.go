@@ -78,7 +78,7 @@ func TestOverrideValueChecked(t *testing.T) {
 	c := &model.EntryConstruction{
 		ID: "20260814-120000-s-prc-bad", Type: model.TypeSignal, Layer: model.LayerProcess, Kind: model.KindFact,
 		Fact: &model.FactFields{Override: "sealed"},
-		Body: "A fact with an unknown override value.",
+		Body: fixtureTitleHeading + "A fact with an unknown override value.",
 	}
 	findings := c.Validate(nil)
 	if len(findings) != 1 || findings[0].Field != "override" {

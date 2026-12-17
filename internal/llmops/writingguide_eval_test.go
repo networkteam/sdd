@@ -64,7 +64,7 @@ func runGuideEvalOnce(t *testing.T, draft *model.Entry, closure ...model.Closure
 	runner := evalRunner(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 240*time.Second)
 	defer cancel()
-	result, err := llmops.WritingGuide(ctx, runner, draft, closure, evalReferenceFacts(t, draft.Kind))
+	result, err := llmops.WritingGuide(ctx, runner, draft, closure, nil, evalReferenceFacts(t, draft.Kind))
 	return result, runner.lastText, err
 }
 

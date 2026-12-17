@@ -13,7 +13,7 @@ Each entry is one markdown file under `.sdd/graph/`, filed by the date it was re
 .sdd/graph/2026/11/07-123911-d-tac-ims.md
 ```
 
-This file holds the entry `20261107-123911-d-tac-ims`. The file starts with YAML frontmatter: type, kind, layer, confidence, references to other entries, participants, topics and the summary. The entry text follows. [Entry structure](/sdd/reference/entry-structure/) explains the ID and each field. An entry with attachments has a directory of the same name next to its file. `.sdd/graph/wip/` holds the markers for work in progress.
+This file holds the entry `20261107-123911-d-tac-ims`. The file starts with YAML frontmatter: type, kind, layer, confidence, references to other entries, participants, topics, the title and the summary. The entry text follows. [Entry structure](/sdd/reference/entry-structure/) explains the ID and each field. An entry with attachments has a directory of the same name next to its file. `.sdd/graph/wip/` holds the markers for work in progress.
 
 You can read the files in an editor or on your git host. Do not edit them. An entry never changes after it is written; a later entry closes or supersedes it. The file also does not say whether the entry is still open. For that, use `sdd show`.
 
@@ -50,7 +50,7 @@ sdd search --query "how imports handle variants"   # by meaning
 sdd search --term importer --query "variants"      # both
 ```
 
-- `--term` is a regular expression, matched without regard to case. Repeat it to require every term. It works without any setup.
+- `--term` is a regular expression, matched without regard to case against an entry's title, summary, body and Markdown attachments. Repeat it to require every term. It works without any setup.
 - `--query` searches by meaning and needs an embedding provider, set up as the [configuration reference](/sdd/reference/configuration/#embedding) describes. In a project that already has entries, run `sdd index` once. After that, each search adds new entries to the index.
 - With both, sdd merges the keyword and the meaning ranking into one list.
 
@@ -74,7 +74,7 @@ sdd view --layout='focus,signals'
 sdd view --layout='topic("product/vision"):brief'
 ```
 
-A comma starts another section, so `focus,signals` prints both lists. `brief` shortens each line to the ID, kind and first summary sentence. Quote topic paths, dates and names inside the layout, and wrap the whole layout in single quotes for the shell. `sdd view --help` lists every filter, ranking and output form, with examples.
+A comma starts another section, so `focus,signals` prints both lists. `brief` shortens each line to the ID, kind and title, or the first summary sentence for an entry without a title. Quote topic paths, dates and names inside the layout, and wrap the whole layout in single quotes for the shell. `sdd view --help` lists every filter, ranking and output form, with examples.
 
 A full line reads: ID, layer, kind and type, confidence, participants, status, score, topics, summary.
 
@@ -96,6 +96,8 @@ Search: vector,text
 **Status is derived.** No file records whether an entry is open, active, closed or superseded. sdd works it out from the links: an entry is closed once a later entry closes it, and superseded once a later entry replaces it. That is why `sdd show` reports a status, such as `closed-by 20260708-213621-s-tac-cjr`, that the file does not contain.
 
 **Summaries are pointers.** A model writes the one-line summary when the entry is recorded. It tells you whether an entry is worth reading, and it can miss a condition or a limit the entry states. Read the full entry with `sdd show` before you rely on it.
+
+**Titles name entries.** An entry's text opens with its title as a `# ` heading, which names the entry in brief listings. The agent writes it while drafting; sdd checks it against the title rule, refuses one repeating another entry's title, and stores it in the frontmatter as well. A superseded entry's title is free again, also for the entry that supersedes it. Where both exist, the frontmatter title names the entry. When search by meaning is set up, the writing guide checks the title can be told apart from the titles of the most similar entries, and the refusal of a repeated title lists them for the agent to pick a title apart from. If that search fails, the refusal and the writing guide go on without the titles and name the search error. Entries recorded before titles existed have no frontmatter title, whatever heading they open with; `sdd summarize --all` fills them with a generated title, kept apart from the titles of the most similar entries when search by meaning is set up. It states how many model calls the fill costs before it runs. A team whose members run different sdd versions switches over in three steps: everyone upgrades sdd, one person runs `sdd init --bump`, which raises the oldest sdd version allowed to write the graph in `.sdd/meta.json`, so an older version refuses to write and cannot drop a title, and one person then runs `sdd summarize --all` once. An entry that already has a summary keeps it and gets its title from a title-only call; one that already has a title keeps it. `--force`, and `sdd summarize <id>` for named entries, regenerate the summary and the title, except a title the entry stores as its checked title heading: that one stays. A generated title that breaks the title rule gets one more title call naming what it broke; a title still breaking the rule fails that entry, and the next run tries it again. On a terminal a progress bar counts the filled entries; otherwise each entry gets its own line. A fill stopped with Ctrl-C commits what it wrote and continues on the next run; one killed outright leaves its written files uncommitted until you commit them; a failed commit names the files it left uncommitted and the `git commit` command that commits them. `--only title` or `--only summary` writes that field alone and keeps the other, for named entries, `--all` and `--force` alike. `sdd summarize <id> --title <title>` sets the title of one entry without a title heading by hand.
 
 **References carry the reasoning.** Follow upstream to see what an entry rests on, and downstream to see what came of it.
 

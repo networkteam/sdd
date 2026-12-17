@@ -94,14 +94,14 @@ func TestWorkflowContextUsesBranchTargetForSummaryAndPredicates(t *testing.T) {
 		Frontmatter: map[string]any{
 			"type": "signal", "kind": "gap", "layer": "tactical", "summary": "Stored only on the work branch.",
 		},
-		Body: "The target-aware workflow fixture exists only on the work branch.",
+		Body: "# Draft fixture entry\n\nThe target-aware workflow fixture exists only on the work branch.",
 	}})
 	explicit := workflowTargetSnapshot(t, "explicit-r1", []EntryDocument{{
 		LogicalPath: "2026/07/17-120001-s-tac-exp.md",
 		Frontmatter: map[string]any{
 			"type": "signal", "kind": "gap", "layer": "tactical", "summary": "Stored only on the explicit branch.",
 		},
-		Body: "The explicit target must override the session binding.",
+		Body: "# Draft fixture entry\n\nThe explicit target must override the session binding.",
 	}})
 	targets := &workflowTargetAcquirer{graphs: map[string]GraphStore{
 		"work":     workflowTargetGraphStore{snapshot: work},
@@ -302,14 +302,14 @@ func TestWorkflowGraphCacheInvalidatesAcrossRebindingAndClear(t *testing.T) {
 		Frontmatter: map[string]any{
 			"type": "signal", "kind": "gap", "layer": "tactical", "summary": "Stored only on work.",
 		},
-		Body: "Work branch entry.",
+		Body: "# Draft fixture entry\n\nWork branch entry.",
 	}})
 	explicit := workflowTargetSnapshot(t, "explicit-r1", []EntryDocument{{
 		LogicalPath: "2026/07/17-120001-s-tac-exp.md",
 		Frontmatter: map[string]any{
 			"type": "signal", "kind": "gap", "layer": "tactical", "summary": "Stored only on explicit.",
 		},
-		Body: "Explicit branch entry.",
+		Body: "# Draft fixture entry\n\nExplicit branch entry.",
 	}})
 	targets := &workflowTargetAcquirer{graphs: map[string]GraphStore{
 		"work":     workflowTargetGraphStore{snapshot: work},
@@ -570,7 +570,7 @@ func workflowBranchMarker(logicalPath string) EntryDocument {
 		Frontmatter: map[string]any{
 			"type": "signal", "kind": "gap", "layer": "tactical", "summary": "Branch-exclusive routing marker.",
 		},
-		Body: "This marker exists only on " + logicalPath + "'s branch.",
+		Body: "# Draft fixture entry\n\nThis marker exists only on " + logicalPath + "'s branch.",
 	}
 }
 

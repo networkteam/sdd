@@ -18,7 +18,7 @@ import (
 func lifecycleDraft() map[string]any {
 	draft := captureDraft()
 	draft["entryKind"] = "done"
-	draft["body"] = "The fix landed and the directive it fulfils is retired."
+	draft["body"] = "# Proctest fixture entry\n\nThe fix landed and the directive it fulfils is retired."
 	return draft
 }
 
@@ -151,7 +151,7 @@ func TestCapture_LifecycleFieldsUnsetViaPlaybackAdjust(t *testing.T) {
 
 	serve = session.Answer(t, instance, "playback", "adjust", map[string]any{
 		"closes": nil,
-		"body":   "The fix landed; it responds to the directive without retiring it.",
+		"body":   "# Proctest fixture entry\n\nThe fix landed; it responds to the directive without retiring it.",
 	}, "no, it doesn't close that one")
 	proctest.RequireStep(t, serve, "playback")
 	if strings.Contains(serve.Instructions, "closes: "+captureRefID) {
@@ -261,7 +261,7 @@ func TestCapture_SupersedesSeededAtStartPersist(t *testing.T) {
 			instance := serve.Instance
 			draft := captureDraft()
 			draft["entryKind"] = "fact"
-			draft["body"] = "The current reading replaces the earlier readings."
+			draft["body"] = "# Proctest fixture entry\n\nThe current reading replaces the earlier readings."
 			serve = session.Report(t, instance, draft)
 			proctest.RequireStep(t, serve, "playback")
 			for _, id := range tc.targets {

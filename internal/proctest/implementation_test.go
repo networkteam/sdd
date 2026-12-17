@@ -209,7 +209,7 @@ func captureDone(t *testing.T, session *proctest.Session, implInstance string) s
 		t.Fatalf("dispatched capture should inherit the seeded widenReport, missing = %v", child.Missing)
 	}
 	return driveCapture(t, session, child.Instance, map[string]any{
-		"body":       "Implemented the anchor directive; delivered in commit abc1234 with all acceptance criteria addressed.",
+		"body":       "# Proctest fixture entry\n\nImplemented the anchor directive; delivered in commit abc1234 with all acceptance criteria addressed.",
 		"entryKind":  "done",
 		"layer":      "tactical",
 		"closes":     []any{implAnchorID},
@@ -499,7 +499,7 @@ func TestImplementation_HoldCaptureFollowsSessionBinding(t *testing.T) {
 		t.Fatalf("hold dispatch should seed widenReport, missing = %v", child.Missing)
 	}
 	entryID := driveCapture(t, session, child.Instance, map[string]any{
-		"body":       "The output format is JSON lines, one record per entry.",
+		"body":       "# Proctest fixture entry\n\nThe output format is JSON lines, one record per entry.",
 		"entryKind":  "directive",
 		"layer":      "tactical",
 		"intent":     "pending",

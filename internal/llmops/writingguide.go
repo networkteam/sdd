@@ -76,12 +76,14 @@ type ReferenceFacts struct {
 // WritingGuide runs the writing guide against a draft entry in isolation:
 // the prompt carries the draft, the entry-craft instructions, and the
 // framework's own kind knowledge rendered from the graph — no dialogue and no
-// neighborhood context. That absence is the instrument (d-cpt-20r): only a
-// reader outside the dialogue can run the stands-alone test, and the
-// reference facts tell that reader what the draft's kind means (s-tac-fu8).
-// Returns an error only for infrastructure failures.
-func WritingGuide(ctx context.Context, runner llm.Runner, entry *model.Entry, closureTargets []model.ClosureTarget, refFacts ReferenceFacts) (*WritingGuideResult, error) {
-	req, err := renderWritingGuidePrompt(entry, closureTargets, refFacts)
+// neighborhood context beyond the titles of the entries nearest the draft,
+// nearestTitles, which its title must be told apart from. That absence is the
+// instrument (d-cpt-20r): only a reader outside the dialogue can run the
+// stands-alone test, and the reference facts tell that reader what the
+// draft's kind means (s-tac-fu8). Returns an error only for infrastructure
+// failures.
+func WritingGuide(ctx context.Context, runner llm.Runner, entry *model.Entry, closureTargets []model.ClosureTarget, nearestTitles []string, refFacts ReferenceFacts) (*WritingGuideResult, error) {
+	req, err := renderWritingGuidePrompt(entry, closureTargets, nearestTitles, refFacts)
 	if err != nil {
 		return nil, fmt.Errorf("rendering writing-guide prompt: %w", err)
 	}
@@ -105,7 +107,7 @@ func WritingGuide(ctx context.Context, runner llm.Runner, entry *model.Entry, cl
 // carries the drafted kind's authoring fact, when one exists, and the
 // formatted draft last. Templates parse per render because factBody closes
 // over the per-call fact source.
-func renderWritingGuidePrompt(entry *model.Entry, closureTargets []model.ClosureTarget, refFacts ReferenceFacts) (llm.Request, error) {
+func renderWritingGuidePrompt(entry *model.Entry, closureTargets []model.ClosureTarget, nearestTitles []string, refFacts ReferenceFacts) (llm.Request, error) {
 	if refFacts.Source == nil || refFacts.TypeSystemFactID == "" {
 		return llm.Request{}, fmt.Errorf("no type-system reference fact configured")
 	}
@@ -124,10 +126,14 @@ func renderWritingGuidePrompt(entry *model.Entry, closureTargets []model.Closure
 	}
 
 	sysData := struct{ TypeSystemFactID string }{TypeSystemFactID: refFacts.TypeSystemFactID}
-	userData := struct{ Draft, Kind, KindFactID string }{
-		Draft:      formatDraftForWritingGuide(entry, closureTargets),
-		Kind:       string(entry.Kind),
-		KindFactID: refFacts.KindFactID,
+	userData := struct {
+		Draft, Kind, KindFactID string
+		NearestTitles           []string
+	}{
+		Draft:         formatDraftForWritingGuide(entry, closureTargets),
+		Kind:          string(entry.Kind),
+		KindFactID:    refFacts.KindFactID,
+		NearestTitles: nearestTitles,
 	}
 
 	var sysB, userB strings.Builder

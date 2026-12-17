@@ -77,7 +77,7 @@ func (f *writeFixture) createFocusTarget(t *testing.T) string {
 	t.Helper()
 	draft := f.identifiedDraft(sdd.EntryDraft{
 		Kind: "directive", Layer: "tactical", Intent: "pending", Confidence: "high",
-		Body: "A directive the focus advances.",
+		Body: "# Draft fixture entry\n\nA directive the focus advances.",
 	})
 	target, err := f.app.CreateEntry(t.Context(), f.identity, "example", f.binding, draft)
 	if err != nil || target.EntryID == "" {

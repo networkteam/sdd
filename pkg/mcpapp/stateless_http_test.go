@@ -71,7 +71,7 @@ func TestStatelessHTTPAlternatesWarmReplicas(t *testing.T) {
 	}
 	endpoint.SetHandler(second.srv.Handler())
 	call(t, client, "next", map[string]any{"session": door.Session, "instance": capture.Instance, "report": map[string]any{
-		"chooser": "playback", "choice": "adjust", "fields": map[string]any{"body": "Revised across replicas."},
+		"chooser": "playback", "choice": "adjust", "fields": map[string]any{"body": "# Draft fixture entry\n\nRevised across replicas."},
 	}}, &capture)
 	if !strings.Contains(capture.Instructions, "Revised across replicas.") {
 		t.Fatalf("second replica did not load the chooser: %+v", capture)

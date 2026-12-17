@@ -15,7 +15,7 @@ func TestPreflightAndCreateEntryAcceptDeclaredCrossRepoRef(t *testing.T) {
 	})
 	draft := f.identifiedDraft(sdd.EntryDraft{
 		Kind: "gap", Layer: "tactical", Confidence: "high",
-		Body: "An observation grounded in a foreign entry.",
+		Body: "# Draft fixture entry\n\nAn observation grounded in a foreign entry.",
 		Refs: []sdd.EntryRef{{ID: "example.org/dep:20260101-100000-s-tac-aaa", Kind: "grounded-in"}},
 	})
 	result, err := preflightAndCreateEntry(t, f.app, f.identity, f.binding, draft)

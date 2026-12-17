@@ -10,7 +10,7 @@ func TestCreateEntry_ActorPersistsWithCanonicalAndAliases(t *testing.T) {
 	f := newWriteFixture(t)
 	draft := f.identifiedDraft(sdd.EntryDraft{
 		Kind: "actor", Layer: "process", Confidence: "high",
-		Body:      "Christopher is CEO of networkteam with a full-stack background.",
+		Body:      "# Draft fixture entry\n\nChristopher is CEO of networkteam with a full-stack background.",
 		Canonical: "Christopher", Aliases: []string{"Chris", "CH"},
 	})
 	created, err := f.app.CreateEntry(t.Context(), f.identity, "example", f.binding, draft)
@@ -28,14 +28,14 @@ func TestCreateEntry_ActorPersistsWithCanonicalAndAliases(t *testing.T) {
 
 func TestCreateEntry_RolePassesValidationWithBoundActor(t *testing.T) {
 	f := newWriteFixture(t)
-	actorDraft := f.identifiedDraft(sdd.EntryDraft{Kind: "actor", Layer: "process", Confidence: "high", Canonical: "Christopher", Body: "Christopher participates in this project."})
+	actorDraft := f.identifiedDraft(sdd.EntryDraft{Kind: "actor", Layer: "process", Confidence: "high", Canonical: "Christopher", Body: "# Draft fixture entry\n\nChristopher participates in this project."})
 	actor, err := f.app.CreateEntry(t.Context(), f.identity, "example", f.binding, actorDraft)
 	if err != nil {
 		t.Fatal(err)
 	}
 	draft := f.identifiedDraft(sdd.EntryDraft{
 		Kind: "role", Layer: "process", Confidence: "high",
-		Body: "Christopher holds the strategic and conceptual calls on this project.", Actor: "Christopher",
+		Body: "# Christopher strategic role binding\n\nChristopher holds the strategic and conceptual calls on this project.", Actor: "Christopher",
 		Refs: []sdd.EntryRef{{ID: actor.EntryID, Kind: "grounded-in"}},
 	})
 	role, err := f.app.CreateEntry(t.Context(), f.identity, "example", f.binding, draft)
@@ -48,7 +48,7 @@ func TestCreateEntry_RoleMissingActorReturnsActionableValidationError(t *testing
 	f := newWriteFixture(t)
 	draft := f.identifiedDraft(sdd.EntryDraft{
 		Kind: "role", Layer: "process", Confidence: "high",
-		Body: "A role with no bound actor.",
+		Body: "# Draft fixture entry\n\nA role with no bound actor.",
 	})
 	_, err := f.app.CreateEntry(t.Context(), f.identity, "example", f.binding, draft)
 	validationErrorMentions(t, err, "actor")

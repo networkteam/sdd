@@ -46,7 +46,7 @@ func TestCheckerPromptContract(t *testing.T) {
 		{
 			name: "writing_guide",
 			run: func(r llm.Runner) error {
-				_, err := llmops.WritingGuide(t.Context(), r, entry, nil, llmops.ReferenceFacts{
+				_, err := llmops.WritingGuide(t.Context(), r, entry, nil, nil, llmops.ReferenceFacts{
 					Source: responseFactSource{graph}, TypeSystemFactID: basefacts.OverviewFactID,
 				})
 				return err

@@ -144,7 +144,7 @@ func TestInterviewRecordDispatchesRealCapture(t *testing.T) {
 	}
 
 	serve = session.Report(t, capture.Instance, map[string]any{
-		"body":       "Staleness of a WIP marker means no downstream activity on the marked entry, not marker age.",
+		"body":       "# Proctest fixture entry\n\nStaleness of a WIP marker means no downstream activity on the marked entry, not marker age.",
 		"entryKind":  "insight",
 		"layer":      "tactical",
 		"topics":     []any{"wip/staleness"},

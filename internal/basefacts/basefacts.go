@@ -284,12 +284,12 @@ func buildContent(id, content string) (*model.Entry, error) {
 	if entry.Type != model.TypeSignal || entry.Kind != model.KindFact {
 		return nil, fmt.Errorf("base fact %s is %s %s — base facts ship as kind: fact signals", id, entry.Type, entry.Kind)
 	}
+	entry.Embedded = true
 	construction, findings := model.ConstructFromEntry(entry)
 	findings = append(findings, construction.Validate(nil)...)
 	if len(findings) > 0 {
 		return nil, fmt.Errorf("base fact %s: %s", id, findings[0].Message)
 	}
-	entry.Embedded = true
 	return entry, nil
 }
 

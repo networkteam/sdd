@@ -19,13 +19,11 @@ steps:
         - {when: hasSynthesis, to: end(completed)}
 ---
 
-# body
-
-## Example move
+# Example move
 
 Turns a pointer into an account.
 
-### unit: work
+## unit: work
 
 Do the work.
 

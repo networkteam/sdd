@@ -111,6 +111,32 @@ func TestSplitLeadingHeading(t *testing.T) {
 	}
 }
 
+func TestSplitTitle(t *testing.T) {
+	tests := []struct {
+		name      string
+		fragment  string
+		wantTitle string
+		wantRest  string
+		wantOK    bool
+	}{
+		{name: "a level-1 heading is the title", fragment: "# Daemon project removal\n\nThe daemon goes.\n", wantTitle: "Daemon project removal", wantRest: "The daemon goes.\n", wantOK: true},
+		{name: "blank lines before it are skipped", fragment: "\n# Daemon project removal\nThe daemon goes.", wantTitle: "Daemon project removal", wantRest: "The daemon goes.", wantOK: true},
+		{name: "an empty level-1 heading is still one", fragment: "#\n\nThe daemon goes.", wantTitle: "", wantRest: "The daemon goes.", wantOK: true},
+		{name: "a level-2 heading is none", fragment: "## Daemon removal\n\nThe daemon goes.", wantRest: "## Daemon removal\n\nThe daemon goes."},
+		{name: "a hash fused to the text is no heading", fragment: "#Daemon removal\n", wantRest: "#Daemon removal\n"},
+		{name: "prose first is none", fragment: "The daemon goes.\n\n# Later heading\n", wantRest: "The daemon goes.\n\n# Later heading\n"},
+		{name: "a heading inside a leading fence is none", fragment: "```\n# sample\n```\n", wantRest: "```\n# sample\n```\n"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			title, rest, ok := mdcompose.SplitTitle(tc.fragment)
+			if title != tc.wantTitle || rest != tc.wantRest || ok != tc.wantOK {
+				t.Errorf("only an opening level-1 heading should split off, got %q, %q, %v", title, rest, ok)
+			}
+		})
+	}
+}
+
 func TestTopHeadingLevel(t *testing.T) {
 	tests := []struct {
 		fragment string

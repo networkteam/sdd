@@ -49,7 +49,7 @@ func TestCheckersJSONResponse(t *testing.T) {
 			name:    "writing_guide",
 			payload: `{"findings":[{"reasoning":"The configuration is not identified.","axis":"stranding","quote":"The config","repair":"write-in","severity":"substantive"}]}`,
 			run: func(runner llm.Runner) (int, error) {
-				result, err := llmops.WritingGuide(t.Context(), runner, entry, nil, llmops.ReferenceFacts{
+				result, err := llmops.WritingGuide(t.Context(), runner, entry, nil, nil, llmops.ReferenceFacts{
 					Source: responseFactSource{graph}, TypeSystemFactID: basefacts.OverviewFactID,
 				})
 				if err != nil {

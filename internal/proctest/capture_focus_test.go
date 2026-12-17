@@ -13,7 +13,7 @@ import (
 
 func focusDraft() map[string]any {
 	return map[string]any{
-		"body":        "Advance the fixture directive to done this cycle — the current focus.",
+		"body":        "# Proctest fixture entry\n\nAdvance the fixture directive to done this cycle — the current focus.",
 		"entryKind":   "focus",
 		"layer":       "tactical",
 		"involvement": []any{map[string]any{"target": captureRefID}},

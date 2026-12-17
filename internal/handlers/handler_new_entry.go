@@ -2,13 +2,12 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 
 	"golang.org/x/sync/errgroup"
-
-	"github.com/networkteam/slogutils"
 
 	"github.com/networkteam/sdd/internal/command"
 	"github.com/networkteam/sdd/internal/llmops"
@@ -25,10 +24,6 @@ import (
 // Returns only errors. On dry-run success, returns nil without invoking
 // the callback (no entry was created).
 func (h *Handler) NewEntry(ctx context.Context, cmd *command.NewEntryCmd) (retErr error) {
-	if err := cmd.Validate(); err != nil {
-		return fmt.Errorf("invalid command: %w", err)
-	}
-
 	stdinAtt := cmd.StdinAttachment()
 	stdinSaved := false
 
@@ -55,6 +50,10 @@ func (h *Handler) NewEntry(ctx context.Context, cmd *command.NewEntryCmd) (retEr
 	// this safe to compose with explicit calls later in the flow.
 	if cmd.DryRun {
 		defer reportSavedStdin("dry-run")
+	}
+
+	if err := cmd.Validate(); err != nil {
+		return fmt.Errorf("invalid command: %w", err)
 	}
 
 	// Build the entry in-memory.
@@ -104,9 +103,13 @@ func (h *Handler) NewEntry(ctx context.Context, cmd *command.NewEntryCmd) (retEr
 		for _, f := range findings {
 			fmt.Fprintf(h.stderr, "error: %s\n", f.Message)
 		}
+		if len(construction.RepeatedTitleFindings(graph)) > 0 {
+			h.reportNearestTitles(ctx, graph, entry)
+		}
 		return fmt.Errorf("validation failed: %d issue(s)", len(findings))
 	}
 	entry = validated
+	entry.MirrorHeadingTitle()
 
 	// Pre-flight and summary are independent LLM calls. Run them
 	// concurrently via errgroup to save 30-60s of wall time per entry.
@@ -134,17 +137,21 @@ func (h *Handler) NewEntry(ctx context.Context, cmd *command.NewEntryCmd) (retEr
 		})
 	}
 
-	var sumResult *llmops.SummarizeResult
+	var described *llmops.DescriptionResult
+	var describeErr error
 
-	// A caller-supplied summary is taken verbatim — no LLM call at all.
+	// A caller-supplied summary is taken verbatim and costs no call; the title
+	// is the body's heading, never generated.
 	if !cmd.DryRun && h.llmRunner != nil && cmd.Summary == "" {
 		g.Go(func() error {
-			result, err := llmops.Summarize(gctx, h.llmRunner, entry, graph, h.language)
+			result, err := llmops.Describe(gctx, h.llmRunner, entry, graph, h.language, false, nil)
 			if err != nil {
-				slogutils.FromContext(gctx).Warn("summary generation failed", "err", err)
-				return nil // non-fatal: entry is valid without a summary
+				// Not a group error: the entry is still written, then the
+				// failure surfaces like a failed commit.
+				describeErr = err
+				return nil
 			}
-			sumResult = result
+			described = &result
 			return nil
 		})
 	}
@@ -181,10 +188,9 @@ func (h *Handler) NewEntry(ctx context.Context, cmd *command.NewEntryCmd) (retEr
 
 	// Apply the caller-supplied summary, or the one from the concurrent
 	// generation goroutine.
-	if cmd.Summary != "" {
-		entry.Summary = cmd.Summary
-	} else if sumResult != nil {
-		entry.Summary = sumResult.Summary
+	entry.Summary = cmd.Summary
+	if described != nil && entry.Summary == "" {
+		entry.Summary = described.Summary
 	}
 
 	// Write entry file.
@@ -242,10 +248,19 @@ func (h *Handler) NewEntry(ctx context.Context, cmd *command.NewEntryCmd) (retEr
 	// Commit. A failure is surfaced, not swallowed — the entry stays on disk but
 	// the error propagates (durable but loud). See d-tac-zhp.
 	if h.committer != nil {
-		msg := fmt.Sprintf("sdd: %s %s %s", entry.TypeLabel(), entry.LayerLabel(), entry.ShortContent(72))
+		msg := entry.CaptureCommitMessage()
 		if err := h.committer.Commit(msg, commitPaths...); err != nil {
-			return fmt.Errorf("git commit: %w", err)
+			return errors.Join(model.IncompleteWrite(fmt.Errorf("git commit: %w", err)), summaryFailure(entry, describeErr))
 		}
 	}
-	return nil
+	return summaryFailure(entry, describeErr)
+}
+
+// summaryFailure names the written entry whose summary generation failed and
+// the command that fills it. Nil when generation succeeded.
+func summaryFailure(entry *model.Entry, err error) error {
+	if err == nil {
+		return nil
+	}
+	return model.IncompleteWrite(fmt.Errorf("entry %s is written without a generated summary (run sdd summarize %s to fill it): summarizing: %w", entry.ID, entry.ID, err))
 }

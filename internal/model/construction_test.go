@@ -9,6 +9,10 @@ import (
 	"github.com/networkteam/sdd/internal/model"
 )
 
+// fixtureTitleHeading opens the bodies of constructions meant to pass the
+// write-path rules.
+const fixtureTitleHeading = "# Construction fixture entry\n\n"
+
 func constructionTime(t *testing.T, id string) time.Time {
 	t.Helper()
 	parts, err := model.ParseID(id)
@@ -36,30 +40,30 @@ func constructionCases(t *testing.T) map[string]*model.EntryConstruction {
 			ID: "20260813-120000-s-tac-gap", Type: model.TypeSignal, Layer: model.LayerTactical, Kind: model.KindGap,
 			Refs: []model.Ref{ref}, Participants: []string{"Christopher"}, Confidence: "high",
 			Topics: []model.TopicPath{topicPath(t, "graph/entry-craft")},
-			Body:   "A gap body.",
+			Body:   fixtureTitleHeading + "A gap body.",
 		},
 		"fact": {
 			ID: "20260813-120000-s-prc-fct", Type: model.TypeSignal, Layer: model.LayerProcess, Kind: model.KindFact,
 			Topics: []model.TopicPath{topicPath(t, "engine/base-facts")},
 			Fact:   &model.FactFields{Index: mustFactIndex(t, "Test fact", "engine/base-facts")},
-			Body:   "A fact body.",
+			Body:   fixtureTitleHeading + "A fact body.",
 		},
 		"question": {
 			ID: "20260813-120000-s-cpt-qst", Type: model.TypeSignal, Layer: model.LayerConceptual, Kind: model.KindQuestion,
-			Refs: []model.Ref{ref}, Body: "A question body?",
+			Refs: []model.Ref{ref}, Body: fixtureTitleHeading + "A question body?",
 		},
 		"insight": {
 			ID: "20260813-120000-s-cpt-ins", Type: model.TypeSignal, Layer: model.LayerConceptual, Kind: model.KindInsight,
-			Refs: []model.Ref{ref}, Body: "An insight body.",
+			Refs: []model.Ref{ref}, Body: fixtureTitleHeading + "An insight body.",
 		},
 		"done": {
 			ID: "20260813-120000-s-tac-don", Type: model.TypeSignal, Layer: model.LayerTactical, Kind: model.KindDone,
-			Closes: []string{"20260601-120000-d-tac-ref"}, Body: "Delivered in commit abc1234.",
+			Closes: []string{"20260601-120000-d-tac-ref"}, Body: fixtureTitleHeading + "Delivered in commit abc1234.",
 		},
 		"actor": {
 			ID: "20260813-120000-s-prc-act", Type: model.TypeSignal, Layer: model.LayerProcess, Kind: model.KindActor,
 			Actor: &model.ActorFields{Canonical: "Jane", Aliases: []string{"Jane Doe"}},
-			Body:  "Jane is a participant.",
+			Body:  fixtureTitleHeading + "Jane is a participant.",
 		},
 		"annotation": {
 			ID: "20260813-120000-s-tac-ann", Type: model.TypeSignal, Layer: model.LayerTactical, Kind: model.KindAnnotation,
@@ -68,34 +72,34 @@ func constructionCases(t *testing.T) map[string]*model.EntryConstruction {
 				{Label: "graph/entry-craft"},
 				{Label: "engine/base-facts", Members: []string{ref.ID}},
 			}},
-			Body: "Retroactive topic assignment.",
+			Body: fixtureTitleHeading + "Retroactive topic assignment.",
 		},
 		"directive": {
 			ID: "20260813-120000-d-tac-dir", Type: model.TypeDecision, Layer: model.LayerTactical, Kind: model.KindDirective,
 			Refs: []model.Ref{ref}, Directive: &model.DirectiveFields{Intent: model.IntentPending},
-			Body: "A directive body.",
+			Body: fixtureTitleHeading + "A directive body.",
 		},
 		"activity": {
 			ID: "20260813-120000-d-tac-avt", Type: model.TypeDecision, Layer: model.LayerTactical, Kind: model.KindActivity,
-			Refs: []model.Ref{ref}, Body: "An activity body.",
+			Refs: []model.Ref{ref}, Body: fixtureTitleHeading + "An activity body.",
 		},
 		"plan": {
 			ID: "20260813-120000-d-tac-pln", Type: model.TypeDecision, Layer: model.LayerTactical, Kind: model.KindPlan,
 			Refs: []model.Ref{ref},
-			Body: "A plan body.\n\n## Acceptance criteria\n\n- [ ] The first criterion holds.",
+			Body: fixtureTitleHeading + "A plan body.\n\n## Acceptance criteria\n\n- [ ] The first criterion holds.",
 		},
 		"contract": {
 			ID: "20260813-120000-d-cpt-ctr", Type: model.TypeDecision, Layer: model.LayerConceptual, Kind: model.KindContract,
-			Refs: []model.Ref{ref}, Body: "A contract body.",
+			Refs: []model.Ref{ref}, Body: fixtureTitleHeading + "A contract body.",
 		},
 		"aspiration": {
 			ID: "20260813-120000-d-stg-asp", Type: model.TypeDecision, Layer: model.LayerStrategic, Kind: model.KindAspiration,
-			Refs: []model.Ref{ref}, Body: "An aspiration body.",
+			Refs: []model.Ref{ref}, Body: fixtureTitleHeading + "An aspiration body.",
 		},
 		"role": {
 			ID: "20260813-120000-d-prc-rol", Type: model.TypeDecision, Layer: model.LayerProcess, Kind: model.KindRole,
 			Refs: []model.Ref{ref}, Role: &model.RoleFields{Actor: "Jane"},
-			Body: "Jane's role.",
+			Body: fixtureTitleHeading + "Jane's role.",
 		},
 		"focus": {
 			ID: "20260813-120000-d-tac-foc", Type: model.TypeDecision, Layer: model.LayerTactical, Kind: model.KindFocus,
@@ -106,12 +110,12 @@ func constructionCases(t *testing.T) map[string]*model.EntryConstruction {
 					{Target: "20260601-120000-d-tac-ref", Actors: []string{"Jane"}, ActorsSet: true},
 				},
 			},
-			Body: "A focus body.",
+			Body: fixtureTitleHeading + "A focus body.",
 		},
 		"procedure": {
 			ID: "20260813-120000-d-prc-prd", Type: model.TypeDecision, Layer: model.LayerProcess, Kind: model.KindProcedure,
 			Procedure: &model.ProcedureFields{Canonical: "test-move", Class: model.ProcedureClassShell},
-			Body:      "A procedure body.",
+			Body:      fixtureTitleHeading + "A procedure body.",
 		},
 	}
 	for _, c := range cases {
@@ -176,13 +180,21 @@ func TestConstructionRoundTrip(t *testing.T) {
 func TestConstructionWriteOnlyRules(t *testing.T) {
 	legacyDirective := &model.EntryConstruction{
 		ID: "20260101-120000-d-tac-old", Type: model.TypeDecision, Layer: model.LayerTactical, Kind: model.KindDirective,
-		Body: "A legacy directive without intent.",
+		Body: fixtureTitleHeading + "A legacy directive without intent.",
 	}
 	legacyPlan := &model.EntryConstruction{
 		ID: "20260101-120000-d-tac-olp", Type: model.TypeDecision, Layer: model.LayerTactical, Kind: model.KindPlan,
-		Body: "A legacy plan without acceptance criteria.",
+		Body: fixtureTitleHeading + "A legacy plan without acceptance criteria.",
 	}
-	for name, c := range map[string]*model.EntryConstruction{"directive-intent": legacyDirective, "plan-acceptance": legacyPlan} {
+	legacyUntitled := &model.EntryConstruction{
+		ID: "20260101-120000-s-tac-olt", Type: model.TypeSignal, Layer: model.LayerTactical, Kind: model.KindGap,
+		Body: "A legacy gap opening with no title heading.",
+	}
+	legacyBadHeading := &model.EntryConstruction{
+		ID: "20260101-120000-s-tac-olh", Type: model.TypeSignal, Layer: model.LayerTactical, Kind: model.KindGap,
+		Body: "# legacy gap.\n\nA legacy gap whose heading breaks the title rule.",
+	}
+	for name, c := range map[string]*model.EntryConstruction{"directive-intent": legacyDirective, "plan-acceptance": legacyPlan, "no-title-heading": legacyUntitled, "bad-title-heading": legacyBadHeading} {
 		t.Run(name, func(t *testing.T) {
 			findings := c.Validate(nil)
 			if len(findings) != 1 || !findings[0].WriteOnly {
@@ -195,6 +207,37 @@ func TestConstructionWriteOnlyRules(t *testing.T) {
 	}
 }
 
+// The title heading rule's finding names the rule and what failed, so a
+// refused capture says how to repair the body.
+func TestConstructionTitleHeadingFinding(t *testing.T) {
+	c := constructionCases(t)["gap"]
+	c.Body = "# Gap.\n\nA gap body."
+	findings := c.Validate(nil)
+	if len(findings) != 1 || findings[0].Field != "content" || !strings.Contains(findings[0].Message, model.BodyTitleRule) ||
+		!strings.Contains(findings[0].Message, model.ErrTitleWords.Error()) || !strings.Contains(findings[0].Message, model.ErrTitleTrailer.Error()) {
+		t.Errorf("the finding should name the title heading rule and each part the heading fails, got %+v", findings)
+	}
+}
+
+// A base fact shipped in the binary keeps its authored heading, whatever the
+// title rule says of it.
+func TestConstructionEmbeddedSkipsTheTitleHeadingRule(t *testing.T) {
+	entry := &model.Entry{
+		ID: "20260101-120000-s-prc-emb", Type: model.TypeSignal, Layer: model.LayerProcess, Kind: model.KindFact,
+		Content: "# Extending the process with workflows — the procedure kind\n\nA shipped fact body.", Embedded: true,
+	}
+	c, findings := model.ConstructFromEntry(entry)
+	findings = append(findings, c.Validate(nil)...)
+	if len(findings) != 0 {
+		t.Errorf("an embedded fact's heading should not be held to the title rule, got %+v", findings)
+	}
+	entry.Embedded = false
+	c, _ = model.ConstructFromEntry(entry)
+	if findings := c.Validate(nil); len(findings) != 1 || !strings.Contains(findings[0].Message, model.ErrTitleLength.Error()) {
+		t.Errorf("the same heading on a written entry should break the title rule, got %+v", findings)
+	}
+}
+
 // TestConstructionBlockAgreement pins the at-most-one-block rule: a block on
 // the wrong kind is a finding, on read and write alike.
 func TestConstructionBlockAgreement(t *testing.T) {
@@ -202,7 +245,7 @@ func TestConstructionBlockAgreement(t *testing.T) {
 		ID: "20260813-120000-s-tac-bad", Type: model.TypeSignal, Layer: model.LayerTactical, Kind: model.KindGap,
 		Directive: &model.DirectiveFields{Intent: model.IntentPending},
 		Role:      &model.RoleFields{Actor: "Jane"},
-		Body:      "A gap carrying foreign blocks.",
+		Body:      fixtureTitleHeading + "A gap carrying foreign blocks.",
 	}
 	findings := c.Validate(nil)
 	if len(findings) != 2 {
@@ -243,7 +286,7 @@ func TestConstructFromEntry_StrayFields(t *testing.T) {
 func TestConstructFromEntry_Kindless(t *testing.T) {
 	entry := &model.Entry{
 		ID: "20260101-120000-s-tac-nok", Type: model.TypeSignal, Layer: model.LayerTactical,
-		Content: "A historical kindless signal.",
+		Content: fixtureTitleHeading + "A historical kindless signal.",
 	}
 	c, findings := model.ConstructFromEntry(entry)
 	if len(findings) != 0 {

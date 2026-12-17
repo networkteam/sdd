@@ -1128,7 +1128,7 @@ func (s *toolSet) show(ctx context.Context, req *mcp.CallToolRequest, args ShowA
 		return nil, ShowResult{}, err
 	}
 	var rendered strings.Builder
-	presenters.RenderShow(&rendered, result.Entries, presenters.ShowOptions{AttachmentPaths: s.local})
+	presenters.RenderShow(&rendered, result.Entries, presenters.ShowOptions{AttachmentPaths: s.local, OmitHeadedTitle: true})
 	return nil, ShowResult{Entries: strings.TrimRight(rendered.String(), "\n")}, nil
 }
 

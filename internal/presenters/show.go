@@ -29,6 +29,10 @@ type ShowOptions struct {
 	// AttachmentPaths renders attachments as paths below the graph directory
 	// instead of names, for a reader that opens the files itself (the CLI).
 	AttachmentPaths bool
+	// OmitHeadedTitle leaves the envelope's title out when the body opens
+	// with a title heading, which names the entry there; agent-facing show
+	// sets it so the title is not read twice.
+	OmitHeadedTitle bool
 }
 
 // RenderShow writes the plain-markdown show output for shown entries. Each
@@ -50,22 +54,29 @@ func RenderShow(w io.Writer, entries []types.ShownEntry, opts ShowOptions) {
 }
 
 // ShowText is the plain show output as the MCP surface and engine injection
-// serve it: default options, trailing newlines trimmed.
+// serve it: default options but the agent-facing OmitHeadedTitle, trailing
+// newlines trimmed.
 func ShowText(entries []types.ShownEntry) string {
 	var b strings.Builder
-	RenderShow(&b, entries, ShowOptions{})
+	RenderShow(&b, entries, ShowOptions{OmitHeadedTitle: true})
 	return strings.TrimRight(b.String(), "\n")
 }
 
 func renderShown(w io.Writer, g types.ShownEntry, opts ShowOptions) {
 	writeEnvelope(w, g.Entry, opts)
 	fmt.Fprintln(w)
-	// Top-level `# body` heading with the body demoted beneath it, so an
-	// embedded heading never sits level with the section containing it
-	// (d-cpt-5wv).
-	fmt.Fprintln(w, "# body")
+	// The body sits under one top-level heading with its own headings demoted
+	// beneath it, so none sits level with the section containing it
+	// (d-cpt-5wv): its title heading where it opens with one, else `# body`.
+	content := g.Entry.Body
+	if title, rest, headed := model.BodyTitle(content); headed {
+		fmt.Fprintln(w, "# "+title)
+		content = rest
+	} else {
+		fmt.Fprintln(w, "# body")
+	}
 	fmt.Fprintln(w)
-	fmt.Fprintln(w, mdcompose.DemoteTo(g.Entry.Body, bodyHeadingLevel))
+	fmt.Fprintln(w, mdcompose.DemoteTo(content, bodyHeadingLevel))
 
 	if len(g.Upstream) > 0 || len(g.UpstreamTruncated) > 0 {
 		fmt.Fprintln(w)
@@ -109,6 +120,7 @@ type showEnvelope struct {
 	Type         types.EntryType      `yaml:"type"`
 	Kind         types.Kind           `yaml:"kind,omitempty"`
 	Layer        types.Layer          `yaml:"layer"`
+	Title        string               `yaml:"title,omitempty"`
 	Confidence   types.Confidence     `yaml:"confidence,omitempty"`
 	Intent       types.Intent         `yaml:"intent,omitempty"`
 	Participants []string             `yaml:"participants,omitempty"`
@@ -149,6 +161,7 @@ func writeEnvelope(w io.Writer, e types.GraphEntry, opts ShowOptions) {
 		Type:         e.Type,
 		Layer:        e.Layer,
 		Kind:         e.Kind,
+		Title:        e.Title,
 		Confidence:   e.Confidence,
 		Intent:       e.Intent,
 		Participants: e.Participants,
@@ -173,6 +186,9 @@ func writeEnvelope(w io.Writer, e types.GraphEntry, opts ShowOptions) {
 	}
 	if opts.WithSummary {
 		env.Summary = e.Summary
+	}
+	if _, _, headed := model.BodyTitle(e.Body); headed && opts.OmitHeadedTitle {
+		env.Title = ""
 	}
 
 	data, _ := yaml.Marshal(&env)

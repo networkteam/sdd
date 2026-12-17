@@ -131,7 +131,7 @@ func TestEngineOperationAppendsOnceAndServesDoNotWrite(t *testing.T) {
 	// it performs exactly one session-store append — the operation's own event
 	// with the stamp, and nothing else.
 	before := sessions.appends.Load()
-	if _, err := w.Advance(t.Context(), identity, sdd.WorkflowAdvanceRequest{Instance: serve.Instance, Report: map[string]any{"body": "one"}}); err != nil {
+	if _, err := w.Advance(t.Context(), identity, sdd.WorkflowAdvanceRequest{Instance: serve.Instance, Report: map[string]any{"body": "# Draft fixture entry\n\none"}}); err != nil {
 		t.Fatal(err)
 	}
 	if got := sessions.appends.Load() - before; got != 1 {
@@ -185,7 +185,7 @@ func TestSecondClientLoadsAndBothMayWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := first.Advance(t.Context(), identity, sdd.WorkflowAdvanceRequest{Instance: serve.Instance, Report: map[string]any{"body": "one"}}); err != nil {
+	if _, err := first.Advance(t.Context(), identity, sdd.WorkflowAdvanceRequest{Instance: serve.Instance, Report: map[string]any{"body": "# Draft fixture entry\n\none"}}); err != nil {
 		t.Fatalf("the first client's write after another attached should land, got %v", err)
 	}
 	second, err = application.RefreshWorkflow(t.Context(), identity, second.ID())
@@ -228,7 +228,7 @@ func TestStaleWorkflowEventsAreNotResubmitted(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := sessions.appends.Load()
-	_, err = w.Advance(t.Context(), identity, sdd.WorkflowAdvanceRequest{Instance: serve.Instance, Report: map[string]any{"body": "rejected"}})
+	_, err = w.Advance(t.Context(), identity, sdd.WorkflowAdvanceRequest{Instance: serve.Instance, Report: map[string]any{"body": "# Draft fixture entry\n\nrejected"}})
 	var appErr *sdd.ApplicationError
 	if !errors.As(err, &appErr) || appErr.Code != sdd.ErrorSessionConflict || !strings.Contains(err.Error(), "resume_session") {
 		t.Fatalf("stale advance = %v, want conflict with reorientation", err)
@@ -256,7 +256,7 @@ func TestStaleWorkflowEventsAreNotResubmitted(t *testing.T) {
 			t.Fatalf("refresh kept rejected state: %+v", open.Collected)
 		}
 	}
-	if _, err := w.Advance(t.Context(), identity, sdd.WorkflowAdvanceRequest{Instance: serve.Instance, Report: map[string]any{"body": "accepted"}}); err != nil {
+	if _, err := w.Advance(t.Context(), identity, sdd.WorkflowAdvanceRequest{Instance: serve.Instance, Report: map[string]any{"body": "# Draft fixture entry\n\naccepted"}}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -291,7 +291,7 @@ func TestWorkflowAppendConflictSurfaces(t *testing.T) {
 	}
 	// A store-level CAS failure must reach the caller.
 	conflict.fail.Store(true)
-	_, advErr := w.Advance(t.Context(), identity, sdd.WorkflowAdvanceRequest{Instance: serve.Instance, Report: map[string]any{"body": "one"}})
+	_, advErr := w.Advance(t.Context(), identity, sdd.WorkflowAdvanceRequest{Instance: serve.Instance, Report: map[string]any{"body": "# Draft fixture entry\n\none"}})
 	var appErr *sdd.ApplicationError
 	if !errors.As(advErr, &appErr) || appErr.Code != sdd.ErrorSessionConflict {
 		t.Fatalf("second conflict error = %v, want typed ErrorSessionConflict", advErr)
@@ -415,7 +415,7 @@ func TestAbandonByHandleNamesActorTimeReason(t *testing.T) {
 		t.Fatalf("loading a torn-down handle = %v, want typed ErrorSessionEnded", loadErr)
 	}
 
-	_, advErr := w.Advance(t.Context(), identity, sdd.WorkflowAdvanceRequest{Instance: serve.Instance, Report: map[string]any{"body": "one"}})
+	_, advErr := w.Advance(t.Context(), identity, sdd.WorkflowAdvanceRequest{Instance: serve.Instance, Report: map[string]any{"body": "# Draft fixture entry\n\none"}})
 	var appErr *sdd.ApplicationError
 	if !errors.As(advErr, &appErr) || appErr.Code != sdd.ErrorSessionEnded {
 		t.Fatalf("write on a torn-down session = %v, want ErrorSessionEnded", advErr)

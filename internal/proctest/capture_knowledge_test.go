@@ -96,7 +96,7 @@ func TestCaptureStartPreselectedKindNamesAuthoringFact(t *testing.T) {
 	// The pointer is instructional, never a gate: a valid draft reported
 	// without any fact read advances past assemble.
 	advanced := session.Report(t, serve.Instance, map[string]any{
-		"body":        "New graph writes go through the construction boundary so validation stays single-path.",
+		"body":        "# Proctest fixture entry\n\nNew graph writes go through the construction boundary so validation stays single-path.",
 		"entryKind":   "directive",
 		"layer":       "tactical",
 		"confidence":  "high",
