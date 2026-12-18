@@ -88,3 +88,23 @@ func TestCatchupConcludeEndsQuiet(t *testing.T) {
 	serve = session.Answer(t, instance, "junction", "conclude", nil, "nothing right now")
 	proctest.RequireStatus(t, serve, "completed")
 }
+
+func TestCatchupKeepsAttributionAfterNameReuse(t *testing.T) {
+	entries := catchupEntries()
+	entries[1].Participants = []string{"Jo"}
+	entries[1].ActorIDs = map[string]string{"Jo": identityActorID}
+	entries = append(entries,
+		&model.Entry{ID: identityActorID, Type: model.TypeSignal, Kind: model.KindActor, Layer: model.LayerProcess, Canonical: "Jo"},
+		&model.Entry{ID: "20260817-090000-s-prc-ren", Type: model.TypeSignal, Kind: model.KindActor, Layer: model.LayerProcess, Canonical: "Robin", Supersedes: []string{identityActorID}},
+		&model.Entry{ID: "20260818-090000-s-prc-new", Type: model.TypeSignal, Kind: model.KindActor, Layer: model.LayerProcess, Canonical: "Jo"},
+	)
+	world := proctest.NewWorld(t, proctest.WithEntries(entries...))
+	serve := world.Open(t, "catchup-actor").Start(t, "catch-up", nil)
+	proctest.RequireStep(t, serve, "compose")
+	for line := range strings.SplitSeq(serve.Instructions, "\n") {
+		if strings.Contains(line, entries[1].ID) && strings.Contains(line, "(Robin)") {
+			return
+		}
+	}
+	t.Fatalf("missing current attribution for %s", entries[1].ID)
+}

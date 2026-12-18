@@ -14,7 +14,7 @@ import (
 )
 
 // buildLocalStoreApplication composes the application over the local checkout
-// for commands that inspect session state without running language models.
+// for commands that need neither language models nor a search index.
 func buildLocalStoreApplication(ctx context.Context, cmd *cli.Command) (*sdd.Application, sdd.ProjectID, sdd.RequestIdentity, error) {
 	graphDir, err := resolveGraphDir(cmd)
 	if err != nil {
@@ -56,24 +56,46 @@ func buildLocalStoreApplication(ctx context.Context, cmd *cli.Command) (*sdd.App
 	if err != nil {
 		return nil, "", sdd.RequestIdentity{}, err
 	}
-	runtime, err := sdd.NewProjectRuntime(sdd.ProjectRuntimeOptions{
-		Project: sdd.ProjectRef{ID: project, DisplayName: filepath.Base(filepath.Dir(sddDir))}, DefaultBranch: cfg.DefaultBranch,
-		Graph: graph, Targets: targets,
-		LLM: pkgllm.RunnerFunc(func(context.Context, pkgllm.Request) (pkgllm.Result, error) {
-			return pkgllm.Result{}, fmt.Errorf("session inspection does not execute language models")
-		}),
-	})
+	registry, _, err := defaultRepos()
 	if err != nil {
 		return nil, "", sdd.RequestIdentity{}, err
 	}
-	access := &localRuntimeAccess{project: project, participant: cfg.Participant, runtime: runtime}
+	runner := pkgllm.RunnerFunc(func(context.Context, pkgllm.Request) (pkgllm.Result, error) {
+		return pkgllm.Result{}, fmt.Errorf("this command does not execute language models")
+	})
+	options := sdd.ProjectRuntimeOptions{
+		Project: sdd.ProjectRef{ID: project, DisplayName: filepath.Base(filepath.Dir(sddDir))}, DefaultBranch: cfg.DefaultBranch,
+		Graph:   localadapter.BranchReadStore{GraphStore: graph, Branches: targets, DefaultBranch: cfg.DefaultBranch},
+		Targets: targets, Base: targets, Branches: targets, Dependencies: cfg.Dependencies, LLM: runner,
+	}
+	if cmd.String("graph-dir") != "" {
+		// A checkout override must select the same directory for reads and writes.
+		checkout := filepath.Dir(sddDir)
+		rel, err := filepath.Rel(checkout, graphDir)
+		if err != nil || !filepath.IsLocal(rel) {
+			return nil, "", sdd.RequestIdentity{}, fmt.Errorf("graph directory must be inside the checkout: %s", graphDir)
+		}
+		branch, err := targets.BaseBranch(ctx)
+		if err != nil {
+			return nil, "", sdd.RequestIdentity{}, err
+		}
+		git := localadapter.GitFinalizer{Checkout: checkout, GraphDir: rel, Branch: branch}
+		selected, err := localadapter.NewFilesystemGraphStore(localadapter.FilesystemGraphStoreOptions{Project: project, GraphDir: graphDir, Branch: branch, PublicationGit: &git})
+		if err != nil {
+			return nil, "", sdd.RequestIdentity{}, err
+		}
+		options.Graph = selected
+		options.Targets = sdd.FixedTargetAcquirer{Target: sdd.MutationTarget{Project: project, Branch: branch}, Graph: selected, Finalizers: []sdd.MutationFinalizer{git}}
+	}
+	runtime, err := sdd.NewProjectRuntime(options)
+	if err != nil {
+		return nil, "", sdd.RequestIdentity{}, err
+	}
+	access := &localRuntimeAccess{project: project, participant: cfg.Participant, runtime: runtime, dependencies: localDependencies(registry, cfg, runner, nil)}
 	application, err := sdd.NewApplication(sdd.ApplicationOptions{Access: access, Sessions: sessions, StagedBlobs: blobs})
 	if err != nil {
 		return nil, "", sdd.RequestIdentity{}, err
 	}
 	identity := sdd.RequestIdentity{Subject: "local"}
-	if _, err := application.Info(ctx, identity, project, sdd.InfoRequest{}); err != nil {
-		return nil, "", sdd.RequestIdentity{}, err
-	}
 	return application, project, identity, nil
 }

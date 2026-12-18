@@ -75,7 +75,7 @@ type NewEntryCmd struct {
 	// or label + member sub-selection.
 	AnnotationTopics []model.AnnotationTopic
 
-	// FocusActors is the focus-level default actor list (canonical-only).
+	// FocusActors is the focus-level default actor list.
 	// Only meaningful on kind: focus decisions.
 	FocusActors []string
 

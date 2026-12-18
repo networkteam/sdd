@@ -1,18 +1,13 @@
 package model
 
-import (
-	"sort"
-	"strings"
-)
+import "sort"
 
 // ActorChain represents a supersession chain of kind: actor signals — one
 // participant identity across its revisions.
 type ActorChain struct {
 	CanonicalChain
-	// Head is the chain's current head — its oldest non-superseded actor
-	// signal. Capture-time checks resolve against the head's canonical;
-	// derivation-time checks walk CanonicalHistory.
-	Head *Entry
+	owner *Graph
+	Head  *Entry
 }
 
 // ActorChains groups all kind: actor signals into supersession chains.
@@ -21,9 +16,11 @@ type ActorChain struct {
 func (g *Graph) ActorChains() []*ActorChain {
 	result := make([]*ActorChain, 0)
 	for _, group := range g.chainGroups((*Entry).IsActor) {
-		chain := &ActorChain{CanonicalChain: g.newCanonicalChain(group)}
-		if len(chain.Heads) > 0 {
-			chain.Head = chain.Heads[0]
+		chain := &ActorChain{CanonicalChain: g.newCanonicalChain(group), owner: g}
+		for _, candidate := range chain.Heads {
+			if chain.Head == nil || g.preferActorHead(candidate, chain.Head) {
+				chain.Head = candidate
+			}
 		}
 		result = append(result, chain)
 	}
@@ -59,49 +56,18 @@ func (g *Graph) ActiveActorHeads() []*Entry {
 	return active
 }
 
-// AliasCanonical returns the canonical of the active actor declaring name as
-// an alias. A name that is itself an active canonical, or that no active
-// actor declares, reports false.
 func (g *Graph) AliasCanonical(name string) (string, bool) {
-	if name == "" {
+	a := g.actorFor(name, "")
+	if a.ID == "" || a.Retired || a.Canonical == name {
 		return "", false
 	}
-	active := g.ActiveActorHeads()
-	for _, a := range active {
-		if a.Canonical == name {
-			return "", false
-		}
-	}
-	for _, a := range active {
-		for _, alias := range a.Aliases {
-			if strings.TrimSpace(alias) == name {
-				return a.Canonical, true
-			}
-		}
-	}
-	return "", false
+	return a.Canonical, true
 }
 
-// ChainForCanonical returns the actor-identity chain that has ever held the
-// given canonical. Returns nil when no chain matches. The write-once-across-
-// chains invariant guarantees at most one match in a well-formed graph;
-// callers that care about violations should use ChainsForCanonical.
 func (g *Graph) ChainForCanonical(canonical string) *ActorChain {
-	if canonical == "" {
-		return nil
-	}
-	for _, chain := range g.ActorChains() {
-		if chain.HasCanonical(canonical) {
-			return chain
-		}
-	}
-	return nil
+	return g.actorFor(canonical, "").chain
 }
 
-// ChainsForCanonical returns every actor-identity chain that has ever held
-// the given canonical. In a well-formed graph this is zero or one; multiple
-// results indicate a violation of the write-once-across-chains invariant
-// and are surfaced by lint.
 func (g *Graph) ChainsForCanonical(canonical string) []*ActorChain {
 	if canonical == "" {
 		return nil
@@ -115,16 +81,11 @@ func (g *Graph) ChainsForCanonical(canonical string) []*ActorChain {
 	return matches
 }
 
-// ResolveRoleChain returns the actor-identity chain a role binds to via the
-// role's Actor canonical. Returns nil when the role is not kind: role, has
-// no Actor, or the canonical resolves to no chain (orphan — surfaced by
-// lint). Used by both DerivedStatus and finders that need to render the
-// resolved chain alongside the role.
 func (g *Graph) ResolveRoleChain(role *Entry) *ActorChain {
 	if !role.IsRole() {
 		return nil
 	}
-	return g.ChainForCanonical(role.Actor)
+	return g.actorFor(role.Actor, g.RolePin(role)).chain
 }
 
 // ActiveRoles returns all kind: role decisions that are derived-active by

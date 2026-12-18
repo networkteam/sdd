@@ -226,6 +226,7 @@ type Entry struct {
 	Supersedes   []string
 	Closes       []string
 	Participants []string
+	ActorIDs     map[string]string
 	Confidence   string
 	// Intent is the lifecycle posture of a directive (pending|guiding|settled).
 	// Stored frontmatter, meaningful only on kind: directive decisions; empty on
@@ -234,13 +235,7 @@ type Entry struct {
 	Intent  Intent
 	Content string
 	Time    time.Time
-	// Canonical is only meaningful on kind: actor signals and kind: procedure
-	// decisions. On an actor it is the write-once identity string used in
-	// participants fields; on a procedure it is the move's stable identity
-	// (capture, engage, …) everything binds to instead of the entry ID. Each
-	// kind's canonicals form their own namespace, but the write-once-across-
-	// chains rule is the same. Aliases are only meaningful on actors —
-	// read-side conveniences for mining and dialogue comprehension.
+	// Canonical names an actor for display or a procedure for dispatch.
 	Canonical string
 	Aliases   []string
 	// Class is only meaningful on kind: procedure decisions. It classifies
@@ -248,9 +243,7 @@ type Entry struct {
 	// playbook step started through the engine loop; a shell is a session
 	// base auto-started by the session door and refused by start_procedure.
 	Class ProcedureClass
-	// Actor is only meaningful on kind: role decisions. It names the canonical
-	// of the actor-identity chain the role binds to. Role status derives from
-	// the actor chain's canonical history (see Graph.RoleStatus).
+	// Actor is the stored name of a role holder. See Graph.RolePin.
 	Actor string
 	// ProcedureSpec is only meaningful on kind: procedure decisions: the
 	// machine part of the frontmatter. Nil when it is absent or did not
@@ -278,7 +271,7 @@ type Entry struct {
 	// member sub-selection (Members must be a subset of Refs; checked at
 	// pre-flight time).
 	AnnotationTopics []AnnotationTopic
-	// FocusActors is the focus-level default actor list (canonical-only),
+	// FocusActors is the focus-level default actor list,
 	// used for involvement triples that don't carry their own actors override.
 	// Only meaningful on kind: focus decisions.
 	FocusActors []string
@@ -431,6 +424,7 @@ type frontmatter struct {
 	Supersedes   idOnlyList        `yaml:"supersedes,omitempty"`
 	Closes       idOnlyList        `yaml:"closes,omitempty"`
 	Participants []string          `yaml:"participants,omitempty"`
+	ActorIDs     map[string]string `yaml:"actor_ids,omitempty"`
 	Confidence   string            `yaml:"confidence,omitempty"`
 	Intent       string            `yaml:"intent,omitempty"`
 	Canonical    string            `yaml:"canonical,omitempty"`
@@ -524,6 +518,7 @@ func ParseEntry(filename, content string) (*Entry, error) {
 		Supersedes:   []string(fm.Supersedes),
 		Closes:       []string(fm.Closes),
 		Participants: fm.Participants,
+		ActorIDs:     fm.ActorIDs,
 		Confidence:   fm.Confidence,
 		Intent:       Intent(fm.Intent),
 		Canonical:    fm.Canonical,
@@ -765,6 +760,7 @@ func FormatFrontmatter(e *Entry) string {
 		Supersedes:   idOnlyList(e.Supersedes),
 		Closes:       idOnlyList(e.Closes),
 		Participants: e.Participants,
+		ActorIDs:     e.ActorIDs,
 		Confidence:   e.Confidence,
 		Intent:       string(e.Intent),
 		Canonical:    e.Canonical,

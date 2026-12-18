@@ -9,7 +9,7 @@ topics:
     - type-system/kinds
 summary: >-
     The role kind grants one named participant a part on this project —
-    settled with the person in dialogue, bound to the actor's stable name,
+    settled with the person in dialogue, bound to the actor when the name resolves,
     stated with enough shape to route work and dialogue by — standing until
     the participation shifts, which supersedes, or the person leaves, which
     retires every part they held with no separate closures owed.
@@ -19,7 +19,7 @@ summary: >-
 
 A role records the grant of a part: one named participant takes on a shape of contribution to this project — this actor participates as this. It is a decision — something committed to, not something noticed — because a part is granted and relied on: from here on, the project routes work and dialogue as if it holds. Its reader arrives asking three things — whose part is this, what do they hold here, and when does something come to them — and a good role is the shortest record that answers all three.
 
-**The actor comes first.** A role binds a participant the graph already knows: capture the actor, then the role. A role never introduces a person — it points at one — and it binds to the actor's stable name, not to any single entry, so a later refinement of the actor's record — a corrected spelling, a sharpened description — leaves every role standing exactly as written: an identity fix owes no successor roles. And when one conversation yields both halves — who someone is and what they do here — that is two entries drafted together, actor and role: deferring the role half is a stated choice, never a silent drop of what was volunteered.
+**Who holds the role.** Give the actor's name or alias. When the name resolves, capture adds a ref to the matched actor entry. If it is ambiguous or undeclared, the name can stand until someone resolves it. A change to the same person's role supersedes the earlier grant. A handover closes one role and records another.
 
 **The part is granted in dialogue, not assigned.** A role commits two parties at once: the project, to routing work and dialogue this way from here on, and the named person, to carrying what the role says they hold. That is where its why comes from — the part is settled with the person, in dialogue, not decided about them: in a child-care group, "Marta holds the settling-in period for new children" records Marta taking the part on in the team's dialogue, not a rota drawn up in her absence. What was granted there is what the entry records; a part granted in the person's absence routes work to someone who never took it on.
 
@@ -31,7 +31,7 @@ A role records the grant of a part: one named participant takes on a shape of co
 
 **It reads whole on its own.** The prose introduces the bound name itself — in timber framing, "Jonas carries layout and joinery decisions on site; cut-list changes are his call" opens with Jonas — so the record makes sense read alone. The part is described in the project's own words, not picked from a menu of standard titles: there is no fixed vocabulary of roles, and inventing one adds classification without adding shape. And the body speaks about the person and the part, nothing else — rules about how entries link or validate belong to the machinery, not to a role's prose.
 
-**The person's exit retires the parts.** A role's ending is mostly derived, and that is its distinguishing lifecycle property: when the bound actor's identity closes — the person leaves the project — every role bound to that name retires with it, and no separate closing entries are owed. A role can also be retired directly — the part withdrawn while the person stays — by any entry that says why the part stopped holding; the stated reasoning is what qualifies the closer, not its kind. That path is permitted but unusual, because the cascade is a derivation, not a prohibition: most endings are either the participation shifting, which is supersession, or the person going, which the actor's own closure already carries.
+**Retirement.** Roles close when the actor retires and reopen on return unless withdrawn independently. A superseding role can grant a withdrawn role again.
 
 **The layer is process.** Whatever depth the person's own work reaches — a part spanning strategic direction included — the role lands at process, because it is about how this project works, who holds what, not about the work itself. Topic labels are rarely owed: the named participant and the part already carry the subject. And confidence may honestly sit below certain, because a role is an evolving commitment about participation, not a settled observation, and parts drift as projects do.
 

@@ -1,7 +1,7 @@
 {{ define "role_capture_user" -}}
 ## Task
 
-A `kind: role` decision is being captured — a participation pattern binding an actor to a specific contribution shape. Mechanical frontmatter checks (actor canonical matches an active chain's head, refs includes the head actor entry ID) run separately; focus this rubric on **contribution-shape prose quality**.
+A `kind: role` decision is being captured — a participation pattern binding an actor to a specific contribution shape. Focus on the contribution the person makes here.
 
 ## Role rubric
 
@@ -18,13 +18,13 @@ Roles record *what a participant does*, orthogonal to strategic or conceptual co
 - `low` — Prose omits the actor linkage; frontmatter carries it but the reader has to cross-reference.
 - No finding — Contribution shape is clear, actor linkage is named, scope is per-actor rather than universal.
 
-Trust the mechanical layer for structural validation: actor canonical mismatch, missing head ref, orphan cascade, and layer mismatches are handled by frontmatter validation, pre-flight mechanical checks, and lint. Do not re-flag those here.
+Leave actor resolution and refs to capture.
 
 ## Proposed role decision
 
 {{ .ProposedEntry }}
 {{ if .ReferencedEntries }}
-## Referenced entries (including bound actor head)
+## Referenced entries (including the actor when resolved)
 
 {{ .ReferencedEntries }}
 {{ end -}}

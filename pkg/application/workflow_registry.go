@@ -66,6 +66,20 @@ func (w *WorkflowSession) registerWorkflowPredicates(registry *engine.Registry) 
 
 func (w *WorkflowSession) registerWorkflowQueries(registry *engine.Registry) error {
 	if err := registry.RegisterQuery(engine.Query{
+		Doc:       engine.FuncDoc{Name: "actorResolution", Doc: "Attribution for the current capture, including default participants and unresolved names."},
+		ServeSafe: true,
+		Bound:     engine.QueryBound{Part: serveview.PartLineList, Cap: serveview.Default().Cap(serveview.PartLineList)},
+		Fn: func(ctx *engine.Context, _ map[string]any) (any, error) {
+			entry, findings := entryFromDraft(w.draftFromStore(ctx.Store), "", w.app.now())
+			if len(findings) > 0 {
+				return nil, captureValidationError(findings)
+			}
+			return strings.Join(ctx.Graph.ActorFeedback(entry), "\n"), nil
+		},
+	}); err != nil {
+		return err
+	}
+	if err := registry.RegisterQuery(engine.Query{
 		Doc:       engine.FuncDoc{Name: "sessionInfo", Doc: "Session framing: local participant, configured language, and available search modes."},
 		ServeSafe: true,
 		Fn: func(*engine.Context, map[string]any) (any, error) {
@@ -367,6 +381,9 @@ func (w *WorkflowSession) draftFromStore(store *engine.Store) EntryDraft {
 		Topics: workflowStoreStrings(store, "topics"),
 		Closes: workflowStoreStrings(store, "closes"), Supersedes: workflowStoreStrings(store, "supersedes"),
 		AttachmentHandles: workflowStoreStrings(store, "attachments"), Participants: workflowStoreStrings(store, "participants"),
+	}
+	if len(draft.Participants) == 0 && w.session != nil && w.session.Participant != "" {
+		draft.Participants = []string{w.session.Participant}
 	}
 	draft.Kind, _ = workflowStoreString(store, "entryKind")
 	draft.Layer, _ = workflowStoreString(store, "layer")

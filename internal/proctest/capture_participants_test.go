@@ -1,10 +1,7 @@
-// Capture behavior for an entry's participants: the drafting agent is served
-// the names to choose from, a reported list reaches the entry and stays
-// correctable at playback, an alias of a recorded actor stalls naming the
-// canonical, and a name no actor declares yet passes.
 package proctest_test
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -79,22 +76,31 @@ func TestCapture_UnreportedParticipantsWriteTheLocalParticipant(t *testing.T) {
 	serve = session.Report(t, instance, captureDraft())
 	proctest.RequireStep(t, serve, "playback")
 
+	if !strings.Contains(serve.Instructions, identityActorID) {
+		t.Fatal("default actor missing at playback")
+	}
 	entry := confirmCapture(t, world, session, instance)
+	if entry.ActorIDs["Christopher"] != identityActorID {
+		t.Fatal(entry.ActorIDs)
+	}
 	if want := []string{"Christopher"}; !slices.Equal(entry.Participants, want) {
 		t.Fatalf("participants = %v, want %v", entry.Participants, want)
 	}
 }
 
-func TestCapture_ParticipantAliasStallsNamingTheCanonical(t *testing.T) {
-	_, session := newParticipantsWorld(t, "participants-alias")
+func TestCapture_ParticipantAliasPinned(t *testing.T) {
+	world, session := newParticipantsWorld(t, "participants-alias")
 	serve := session.Start(t, "capture", nil)
-
 	draft := captureDraft()
 	draft["participants"] = []any{"Christopher Hlubek"}
 	serve = session.Report(t, serve.Instance, draft)
-	proctest.RequireStep(t, serve, "assemble")
-	if !hasDiagnostic(serve, `"Christopher Hlubek" is an alias of actor "Christopher"`) {
-		t.Fatalf("diagnostics = %v, want the alias named with its canonical", serve.Diagnostics)
+	proctest.RequireStep(t, serve, "playback")
+	if !strings.Contains(serve.Instructions, "Christopher Hlubek → Christopher ("+identityActorID+")") {
+		t.Fatal(serve.Instructions)
+	}
+	entry := confirmCapture(t, world, session, serve.Instance)
+	if !slices.Equal(entry.Participants, []string{"Christopher"}) || entry.ActorIDs["Christopher"] != identityActorID {
+		t.Fatalf("attribution %v %v", entry.Participants, entry.ActorIDs)
 	}
 }
 
@@ -114,5 +120,44 @@ func TestCapture_ParticipantsCorrectableAtPlayback(t *testing.T) {
 	entry := confirmCapture(t, world, session, instance)
 	if want := []string{"Benno"}; !slices.Equal(entry.Participants, want) {
 		t.Fatalf("participants = %v, want %v", entry.Participants, want)
+	}
+}
+
+func TestCaptureFocusPinsDefaultAndInvolvement(t *testing.T) {
+	world, session := newParticipantsWorld(t, "focus-pins")
+	serve := session.Start(t, "capture", nil)
+	draft := focusDraft()
+	draft["participants"] = []any{"Another"}
+	draft["focusActors"] = []any{"Christopher Hlubek"}
+	draft["involvement"] = []any{map[string]any{"target": captureRefID, "actors": []any{"Christopher Hlubek"}}}
+	serve = session.Report(t, serve.Instance, draft)
+	proctest.RequireStep(t, serve, "playback")
+	entry := confirmCapture(t, world, session, serve.Instance)
+	if entry.ActorIDs["Christopher"] != identityActorID || !slices.Equal(entry.FocusActors, []string{"Christopher"}) || !slices.Equal(entry.Involvement[0].Actors, []string{"Christopher"}) {
+		t.Fatal(entry)
+	}
+}
+
+func TestCaptureFocusSeparatesActorsWithTheSameCanonical(t *testing.T) {
+	joseph := &model.Entry{ID: identityActorID, Type: model.TypeSignal, Kind: model.KindActor, Layer: model.LayerProcess, Canonical: "Jo", Aliases: []string{"Joseph"}, Content: "Joseph."}
+	joanna := &model.Entry{ID: "20260602-100000-s-prc-two", Type: model.TypeSignal, Kind: model.KindActor, Layer: model.LayerProcess, Canonical: "Jo", Aliases: []string{"Joanna"}, Content: "Joanna."}
+	robin := &model.Entry{ID: "20260603-100000-s-prc-rob", Type: model.TypeSignal, Kind: model.KindActor, Layer: model.LayerProcess, Canonical: "Robin", Aliases: []string{"Rob"}, Content: "Robin."}
+	entries := append(captureFixtureEntries(), joseph, joanna, robin)
+	world := proctest.NewWorld(t, proctest.WithEntries(entries...))
+	session := world.Open(t, "focus-same-name")
+	session.LogRead(t, "show", []string{captureRefID}, nil)
+	serve := session.Start(t, "capture", nil)
+	draft := focusDraft()
+	draft["participants"] = []any{"Joseph", "Rob"}
+	draft["focusActors"] = []any{"Joanna"}
+	draft["involvement"] = []any{map[string]any{"target": captureRefID, "actors": []any{"Joseph"}}}
+	serve = session.Report(t, serve.Instance, draft)
+	proctest.RequireStep(t, serve, "playback")
+	entry := confirmCapture(t, world, session, serve.Instance)
+	if !slices.Equal(entry.Participants, []string{"Joseph", "Robin"}) || !slices.Equal(entry.FocusActors, []string{"Joanna"}) || !slices.Equal(entry.Involvement[0].Actors, []string{"Joseph"}) {
+		t.Errorf("saved participants %v, focus %v and involvement %v", entry.Participants, entry.FocusActors, entry.Involvement)
+	}
+	if !maps.Equal(entry.ActorIDs, map[string]string{"Joseph": joseph.ID, "Joanna": joanna.ID, "Robin": robin.ID}) {
+		t.Errorf("saved pins %v", entry.ActorIDs)
 	}
 }

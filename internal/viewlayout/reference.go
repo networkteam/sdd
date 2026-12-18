@@ -45,7 +45,7 @@ var functionReference = map[string]referenceItem{
 	"layer":       {"Filters", "layer(L)", "Keep one thinking layer; accepts short or full layer names."},
 	"since":       {"Filters", "since(\"spec\")", "Keep entries since an ISO date or duration such as \"7d\" or \"1m\"."},
 	"topic":       {"Filters", "topic(L)", "Keep entries whose effective topics have the component-wise prefix L."},
-	"participant": {"Filters", "participant(P[, P2, ...])", "Keep entries naming any canonical participant; quote names containing spaces."},
+	"participant": {"Filters", "participant(P[, P2, ...])", "Find entries by participant name or alias. Quote names containing spaces."},
 	"untagged":    {"Filters", "untagged", "Keep entries whose effective topic set is empty."},
 	"id":          {"Filters", "id(ID[, ID2, ...])", "Keep listed entries; quote full IDs and use short IDs bare."},
 	"not":         {"Filters", "not(<filter>)", "Exclude matches of kind, intent, layer, or topic filters."},

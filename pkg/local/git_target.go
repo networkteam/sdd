@@ -44,7 +44,12 @@ func NewGitWorktreeAcquirer(options GitWorktreeAcquirerOptions) (*GitWorktreeAcq
 }
 
 func runGitTargetCommand(ctx context.Context, args ...string) ([]byte, error) {
-	return exec.CommandContext(ctx, "git", args...).CombinedOutput()
+	out, err := exec.CommandContext(ctx, "git", args...).Output()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return exit.Stderr, err
+	}
+	return out, err
 }
 
 func (a *GitWorktreeAcquirer) Acquire(ctx context.Context, target app.MutationTarget) (*app.AcquiredTarget, error) {

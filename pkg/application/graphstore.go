@@ -168,3 +168,21 @@ type AttachmentPage struct {
 type StagedBlobReader interface {
 	Open(context.Context, string) (io.ReadCloser, error)
 }
+
+// ReplacementStore is an optional capability for atomic edits to existing
+// documents. Serialize by target. Replay a published ID before checking
+// Revision or calling Patch, returning the original batch for finalizers.
+// Otherwise require the current revision, patch every path against that
+// revision, and publish all changes and the ID together or none of them.
+type ReplacementStore interface {
+	ReplaceDocuments(context.Context, DocumentReplacements) (AppliedMutation, error)
+}
+
+type DocumentReplacements struct {
+	ID string
+	// Revision is the snapshot used for validation at write time.
+	Revision string
+	Paths    []string
+	Message  string
+	Patch    func(logicalPath string, current []byte) ([]byte, error)
+}

@@ -133,3 +133,62 @@ func (from *Graph) ResolveAcross(id string) (e *Entry, owner *Graph, ok bool) {
 	e, found := member.ByID[entryID]
 	return e, member, found
 }
+
+// IncludeActors indexes the reachable graphs in breadth-first order, so only
+// the shortest path to each declaration contributes to name resolution.
+func (m *MultiGraph) IncludeActors(root RepoID, children func(RepoID) ([]RepoID, error), unavailable func(error) bool) error {
+	if len(m.deps) == 0 {
+		return nil
+	}
+	members := map[*Graph]int{}
+	seen := map[RepoID]bool{root: true}
+	layer := m.deps
+	for distance := 1; len(layer) > 0; distance++ {
+		var next []RepoID
+		for _, repo := range layer {
+			if seen[repo] {
+				continue
+			}
+			seen[repo] = true
+			member, err := m.Member(repo)
+			if err != nil {
+				if unavailable != nil && unavailable(err) {
+					continue
+				}
+				return err
+			}
+			if member == nil {
+				continue
+			}
+			members[member] = distance
+			deps, err := children(repo)
+			if err != nil {
+				return err
+			}
+			next = append(next, deps...)
+		}
+		layer = next
+	}
+	if len(members) > 0 {
+		m.Local.actors = indexActors(m.Local, members)
+		m.Local.validateActors()
+	}
+	return nil
+}
+
+// Detached shares read-only indexes but isolates per-entry diagnostics and
+// dependency bindings from the source snapshot.
+func (g *Graph) Detached() *Graph {
+	clone := *g
+	clone.multi = nil
+	clone.Entries = make([]*Entry, len(g.Entries))
+	clone.ByID = make(map[string]*Entry, len(g.Entries))
+	for i, entry := range g.Entries {
+		e := *entry
+		e.Warnings = append([]Warning(nil), entry.Warnings...)
+		clone.Entries[i] = &e
+		clone.ByID[e.ID] = &e
+	}
+	clone.actors = indexActors(&clone, nil)
+	return &clone
+}

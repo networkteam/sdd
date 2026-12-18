@@ -251,7 +251,7 @@ func executeSection(g *model.Graph, wipMarkers []*model.WIPMarker, section model
 		entries = filterByKinds(entries, kinds)
 	}
 	for _, names := range spec.participantFilters {
-		entries = model.FilterByParticipants(entries, names)
+		entries = g.FilterByParticipants(entries, names)
 	}
 	for _, intents := range spec.intentFilters {
 		entries = filterByIntents(entries, intents)
@@ -373,7 +373,7 @@ func executeSection(g *model.Graph, wipMarkers []*model.WIPMarker, section model
 	}
 
 	if spec.groupField != "" {
-		groups, err := groupBy(entries, spec.groupField)
+		groups, err := groupBy(g, entries, spec.groupField)
 		if err != nil {
 			return query.SectionResult{}, fmt.Errorf("group: %w", err)
 		}

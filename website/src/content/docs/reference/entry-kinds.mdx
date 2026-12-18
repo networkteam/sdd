@@ -155,7 +155,7 @@ An actor declares who a participant is: a person, a team or an AI model family, 
 
 <Fragment slot="ends">
 
-When the identity shifts, such as a changed name or a new alias, a new actor entry supersedes it. When the participant leaves, an entry stating why, usually a directive, closes it, and that also retires every role they held. The canonical name is never reused for anyone else, and an actor closes nothing itself.
+Only an actor entry can supersede an actor, for example to change a name or add an alias. A directive retires the actor and closes their roles. A new participant can take the name. Pinned entries still belong to the original actor.
 
 </Fragment>
 
@@ -330,11 +330,11 @@ Through March the team attends to the website relaunch, with Sam on content and 
   ]}
 >
 
-A role records the part one named person plays in this project: what they hold, which decisions are theirs, and when work or questions should come to them. It points at a person already recorded as an actor; the actor entry says who they are, the role says what they do here. The part is agreed with the person, not assigned in their absence. One person may hold several roles.
+A role records the part one named person plays in this project: what they hold, which decisions are theirs, and when work or questions should come to them. When the name resolves, capture adds a ref to the actor. The part is agreed with the person, not assigned in their absence. One person may hold several roles.
 
 <Fragment slot="ends">
 
-When the part changes, a new role supersedes it. When the person leaves and their actor entry is closed, all their roles end with it, and no separate entries are needed. A directive can also close a role directly, stating why, though that is unusual.
+A new role for the same actor can supersede an earlier grant. To hand a role over, close it and record a new role for the other actor. Roles closed by retirement reopen if the actor returns. Roles withdrawn independently stay closed.
 
 </Fragment>
 

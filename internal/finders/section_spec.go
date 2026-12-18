@@ -33,10 +33,7 @@ type sectionSpec struct {
 	// directives carry intent, so a non-empty filter implicitly narrows to
 	// directives with the listed posture (d-tac-n9k).
 	intentFilters [][]model.Intent
-	// participantFilters mirrors kindFilters: each participant() call is a
-	// disjunction set (any listed canonical matches), and multiple calls
-	// intersect. Names are matched exactly against the entry's canonical
-	// participants per the canonical-only field contract (d-cpt-979).
+	// Names in a participant() call are alternatives. Multiple calls intersect.
 	participantFilters [][]string
 	sinceCutoff        *time.Time // pointer so we can distinguish "no since()" from "since(0d)"
 	topicPrefix        model.TopicPath

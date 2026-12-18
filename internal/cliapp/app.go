@@ -380,6 +380,7 @@ func New(options Options) *cli.Command {
 		},
 		Commands: []*cli.Command{
 			initCmd(),
+			actorsCmd(),
 			infoCmd(),
 			configCmd(),
 			showCmd(),
@@ -635,11 +636,11 @@ func newCmd() *cli.Command {
 			},
 			&cli.StringFlag{
 				Name:  "aliases",
-				Usage: "Comma-separated aliases (kind: actor only) — read-side convenience for mining and comprehension",
+				Usage: "Comma-separated aliases (kind: actor only)",
 			},
 			&cli.StringFlag{
 				Name:  "actor",
-				Usage: "Canonical name the role binds to (kind: role only) — must match an active actor chain's head canonical",
+				Usage: "Name or alias of the actor holding the role (kind: role only)",
 			},
 			&cli.StringFlag{
 				Name:  "topics",
@@ -655,7 +656,7 @@ func newCmd() *cli.Command {
 			},
 			&cli.StringFlag{
 				Name:  "actors",
-				Usage: "Comma-separated focus-level default actor canonicals (kind: focus only)",
+				Usage: "Comma-separated focus-level default actor names (kind: focus only)",
 			},
 			&cli.StringFlag{
 				Name:  "when",

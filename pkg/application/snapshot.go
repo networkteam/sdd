@@ -246,7 +246,7 @@ func LoadSnapshotFS(ctx context.Context, project ProjectID, revision string, fsy
 
 // ParseEntryDocument decodes stored entry bytes; BuildSnapshot owns graph validation.
 func ParseEntryDocument(logicalPath string, raw []byte) (EntryDocument, error) {
-	text := string(raw)
+	text := strings.ReplaceAll(string(raw), "\r\n", "\n")
 	if !strings.HasPrefix(text, "---\n") {
 		return EntryDocument{}, fmt.Errorf("missing YAML frontmatter")
 	}

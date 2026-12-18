@@ -785,9 +785,11 @@ func aliasesWellFormed(ctx *Context) (bool, error) {
 	}
 	canonical, _ := ctx.Store.Get("canonical")
 	canonicalName, _ := canonical.(string)
+	canonicalName = strings.ToLower(strings.TrimSpace(canonicalName))
 	seen := make(map[string]bool, len(aliases))
 	for _, a := range aliases {
-		if strings.TrimSpace(a) == "" {
+		a = strings.ToLower(strings.TrimSpace(a))
+		if a == "" {
 			return false, nil
 		}
 		if a == canonicalName {

@@ -14,24 +14,6 @@ import (
 // entry before the LLM-backed pre-flight. Findings use the same severity
 // vocabulary as LLM findings so the handler can merge without conversion.
 //
-// Current checks (see plan d-cpt-d34):
-//
-//   - participant-coverage: no name in Participants is an alias of an
-//     active actor; a name no actor declares yet passes.
-//   - focus-actor-drift: on a kind: focus decision, every focus-level actor
-//     and every per-involvement actor override must match an active actor
-//     canonical. Skipped when the graph has zero active actor signals.
-//   - actor-canonical-reused (AC 5): for a new kind: actor signal, the
-//     canonical must not appear in any actor-identity chain the new entry
-//     does not extend.
-//   - role-canonical-mismatch + role-refs-missing-head (AC 7): for a new
-//     kind: role decision, the Actor value must match the current head
-//     canonical of an active chain AND Refs must include that head entry's
-//     ID.
-//   - procedure-canonical-reused: for a new kind: procedure decision, the
-//     canonical must not appear in any procedure chain the new entry does
-//     not extend — the actor write-once rule applied to the procedure
-//     canonical namespace.
 //   - ref-kind-missing + ref-kind-invalid (d-tac-cs0 AC 8): every ref on a
 //     new entry must carry a kind from the closed set, rejecting the legacy
 //     `unknown` sentinel which is reserved for read-side bare-string round-
@@ -54,30 +36,17 @@ import (
 //     forward-class kinds (surfaces, required-by) are exempt. Local ref
 //     resolution is enforced even earlier — a dangling local ref hard-blocks
 //     at write-time validation before pre-flight runs.
-//
-// Severity is binary for structural checks: SeverityHigh or absent — partial
-// coverage is never "kind-of an actor". The one medium is the serve-budget
-// finding on procedure specs, advisory by design: overshoot is a risk, not a
-// defect, and the spec still runs (d-tac-rzi).
 func mechanicalPreflight(entry *model.Entry, graph *model.Graph, declaredDeps []model.RepoID, resolver engine.QueryResolver) []query.Finding {
 	if entry == nil || graph == nil {
 		return nil
 	}
 	var findings []query.Finding
 
-	findings = append(findings, participantCoverageFindings(entry, graph)...)
-	findings = append(findings, focusActorCoverageFindings(entry, graph)...)
 	findings = append(findings, refKindFindings(entry)...)
 	findings = append(findings, refKindApplicabilityFindings(entry, graph)...)
 	findings = append(findings, supersedeForkFindings(entry, graph)...)
-	findings = append(findings, crossRepoResolutionFindings(entry, graphCrossRepoResolver(graph), declaredDeps)...)
+	findings = append(findings, crossRepoResolutionFindings(entry, graphCrossRepoResolver(graph), declaredDeps, graph.RolePin(entry))...)
 
-	if entry.IsActor() {
-		findings = append(findings, actorWriteOnceFindings(entry, graph)...)
-	}
-	if entry.IsRole() {
-		findings = append(findings, roleMechanicalFindings(entry, graph)...)
-	}
 	if entry.IsProcedure() {
 		findings = append(findings, procedureWriteOnceFindings(entry, graph)...)
 		findings = append(findings, serveBudgetFindings(entry, resolver)...)
@@ -229,7 +198,7 @@ func graphCrossRepoResolver(graph *model.Graph) crossRepoRefResolver {
 // required-by) are exempt from resolution — their target may legitimately
 // be absent. Local refs are not checked here: a dangling local ref already
 // hard-blocks at write-time validation, before pre-flight runs.
-func crossRepoResolutionFindings(entry *model.Entry, resolve crossRepoRefResolver, declaredDeps []model.RepoID) []query.Finding {
+func crossRepoResolutionFindings(entry *model.Entry, resolve crossRepoRefResolver, declaredDeps []model.RepoID, rolePin string) []query.Finding {
 	declared := make(map[model.RepoID]bool, len(declaredDeps))
 	for _, d := range declaredDeps {
 		declared[d] = true
@@ -240,7 +209,8 @@ func crossRepoResolutionFindings(entry *model.Entry, resolve crossRepoRefResolve
 		if !ok {
 			continue
 		}
-		if !declared[repoID] {
+		// A role can bind an actor declared further out in the dependency closure.
+		if !declared[repoID] && r.ID != rolePin {
 			findings = append(findings, query.Finding{
 				Severity:    query.SeverityHigh,
 				Category:    "cross-repo-dep-undeclared",
@@ -324,156 +294,6 @@ func capturableRefKindList() string {
 		parts = append(parts, string(k))
 	}
 	return strings.Join(parts, ", ")
-}
-
-// participantCoverageFindings flags a participant named by an alias of an
-// active actor.
-func participantCoverageFindings(entry *model.Entry, graph *model.Graph) []query.Finding {
-	var findings []query.Finding
-	for _, p := range entry.Participants {
-		canonical, alias := graph.AliasCanonical(p)
-		if !alias {
-			continue
-		}
-		findings = append(findings, query.Finding{
-			Severity:    query.SeverityHigh,
-			Category:    "participant-drift",
-			Observation: fmt.Sprintf("participant %q is an alias of actor %q; use the canonical", p, canonical),
-		})
-	}
-	return findings
-}
-
-// activeActorCanonicals returns the canonical set of every active actor head.
-// The bool is false in grace mode (no active actor signals yet) so coverage
-// checks skip a fresh graph rather than blocking before the first actor lands.
-func activeActorCanonicals(graph *model.Graph) (map[string]struct{}, bool) {
-	active := graph.ActiveActorHeads()
-	if len(active) == 0 {
-		return nil, false
-	}
-	canonicals := make(map[string]struct{}, len(active))
-	for _, a := range active {
-		if a.Canonical != "" {
-			canonicals[a.Canonical] = struct{}{}
-		}
-	}
-	return canonicals, true
-}
-
-// focusActorCoverageFindings checks the actor fields of a kind: focus
-// decision: every focus-level actor and every per-involvement actor override
-// must match an active actor canonical (grace mode: no active actors). Non-focus
-// entries pass.
-func focusActorCoverageFindings(entry *model.Entry, graph *model.Graph) []query.Finding {
-	if !entry.IsFocus() {
-		return nil
-	}
-	canonicals, active := activeActorCanonicals(graph)
-	if !active {
-		return nil // grace mode
-	}
-	var findings []query.Finding
-	for i, name := range entry.FocusActors {
-		if name == "" {
-			continue
-		}
-		if _, ok := canonicals[name]; ok {
-			continue
-		}
-		findings = append(findings, query.Finding{
-			Severity:    query.SeverityHigh,
-			Category:    "focus-actor-drift",
-			Observation: fmt.Sprintf("actors[%d] %q does not match any active actor canonical", i, name),
-		})
-	}
-	for i, inv := range entry.Involvement {
-		for j, name := range inv.Actors {
-			if name == "" {
-				continue
-			}
-			if _, ok := canonicals[name]; ok {
-				continue
-			}
-			findings = append(findings, query.Finding{
-				Severity:    query.SeverityHigh,
-				Category:    "focus-actor-drift",
-				Observation: fmt.Sprintf("involvement[%d].actors[%d] %q does not match any active actor canonical", i, j, name),
-			})
-		}
-	}
-	return findings
-}
-
-// actorWriteOnceFindings enforces AC 5: a new actor signal's canonical must
-// not appear in any actor-identity chain the new entry does not extend (see
-// CanonicalChain.ReusedBy).
-func actorWriteOnceFindings(entry *model.Entry, graph *model.Graph) []query.Finding {
-	canonical := strings.TrimSpace(entry.Canonical)
-	if canonical == "" {
-		return nil // missing canonical reported by frontmatter validator
-	}
-
-	for _, chain := range graph.ActorChains() {
-		if !chain.ReusedBy(canonical, entry.Supersedes) {
-			continue
-		}
-		headID := "<unknown>"
-		if chain.Head != nil {
-			headID = chain.Head.ID
-		}
-		return []query.Finding{{
-			Severity:    query.SeverityHigh,
-			Category:    "actor-canonical-reused",
-			Observation: fmt.Sprintf("canonical %q is already used by actor-identity chain with head %s (write-once across chains)", canonical, headID),
-		}}
-	}
-	return nil
-}
-
-// roleMechanicalFindings enforces AC 7: role's Actor must match the current
-// head canonical of an active actor-identity chain, AND Refs must include
-// that head entry's ID. Both checks are capture-time; derivation-time
-// resolution walks full canonical history (see Graph.DerivedStatus).
-func roleMechanicalFindings(entry *model.Entry, graph *model.Graph) []query.Finding {
-	actor := strings.TrimSpace(entry.Actor)
-	if actor == "" {
-		return nil // missing actor reported by frontmatter validator
-	}
-
-	var matchedHead *model.Entry
-	for _, head := range graph.ActiveActorHeads() {
-		if head.Canonical == actor {
-			matchedHead = head
-			break
-		}
-	}
-
-	var findings []query.Finding
-	if matchedHead == nil {
-		findings = append(findings, query.Finding{
-			Severity:    query.SeverityHigh,
-			Category:    "role-canonical-mismatch",
-			Observation: fmt.Sprintf("role actor %q does not match the current head canonical of any active actor-identity chain", actor),
-		})
-		return findings
-	}
-
-	hasHeadRef := false
-	for _, r := range entry.Refs {
-		if r.ID == matchedHead.ID {
-			hasHeadRef = true
-			break
-		}
-	}
-	if !hasHeadRef {
-		findings = append(findings, query.Finding{
-			Severity:    query.SeverityHigh,
-			Category:    "role-refs-missing-head",
-			Observation: fmt.Sprintf("role refs must include %s (the head actor signal for canonical %q)", matchedHead.ID, actor),
-		})
-	}
-	return findings
 }
 
 // procedureWriteOnceFindings enforces write-once for procedure canonicals

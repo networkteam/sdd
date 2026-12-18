@@ -5,11 +5,7 @@ import (
 	"sort"
 )
 
-// CanonicalChain is the supersession chain shared by the canonical-named
-// kinds (actor, procedure): its entries, the canonicals they carried, and
-// the write-once rule across chains. A canonical may change within a chain
-// (e.g. a typo correction supersedes an earlier spelling) but belongs to one
-// chain ever; closed chains do not free their canonicals.
+// CanonicalChain groups revisions of one actor or procedure. Only procedure names are reserved across chains.
 type CanonicalChain struct {
 	// Entries are all entries in the chain, ordered by time (oldest first).
 	Entries []*Entry

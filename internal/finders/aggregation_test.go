@@ -12,7 +12,7 @@ func TestGroupByKind(t *testing.T) {
 	c := entry("20260101-120000-d-tac-ccc", withKind(model.KindDirective))
 	d := entry("20260101-130000-s-tac-ddd", withKind(model.KindGap))
 
-	groups, err := groupBy([]*model.Entry{a, b, c, d}, "kind")
+	groups, err := groupBy(model.NewGraph(nil), []*model.Entry{a, b, c, d}, "kind")
 	if err != nil {
 		t.Fatalf("groupBy: %v", err)
 	}
@@ -41,7 +41,7 @@ func TestGroupByLayer(t *testing.T) {
 	b := entry("20260101-110000-d-stg-bbb", withKind(model.KindAspiration))
 	c := entry("20260101-120000-d-tac-ccc", withKind(model.KindPlan))
 
-	groups, err := groupBy([]*model.Entry{a, b, c}, "layer")
+	groups, err := groupBy(model.NewGraph(nil), []*model.Entry{a, b, c}, "layer")
 	if err != nil {
 		t.Fatalf("groupBy: %v", err)
 	}
@@ -58,7 +58,7 @@ func TestGroupByType(t *testing.T) {
 	b := entry("20260101-110000-s-tac-bbb", withKind(model.KindGap))
 	c := entry("20260101-120000-d-tac-ccc", withKind(model.KindPlan))
 
-	groups, err := groupBy([]*model.Entry{a, b, c}, "type")
+	groups, err := groupBy(model.NewGraph(nil), []*model.Entry{a, b, c}, "type")
 	if err != nil {
 		t.Fatalf("groupBy: %v", err)
 	}
@@ -77,7 +77,7 @@ func TestGroupByParticipant_MultiValued(t *testing.T) {
 	coauthored := entry("20260101-110000-s-tac-bbb", withParticipants("Christopher", "Claude"))
 	orphan := entry("20260101-120000-s-tac-ccc")
 
-	groups, err := groupBy([]*model.Entry{solo, coauthored, orphan}, "participant")
+	groups, err := groupBy(model.NewGraph(nil), []*model.Entry{solo, coauthored, orphan}, "participant")
 	if err != nil {
 		t.Fatalf("groupBy: %v", err)
 	}
@@ -99,7 +99,7 @@ func TestGroupByParticipant_MultiValued(t *testing.T) {
 
 func TestGroupByUnknownField(t *testing.T) {
 	a := entry("20260101-100000-d-tac-aaa", withKind(model.KindDirective))
-	_, err := groupBy([]*model.Entry{a}, "summary")
+	_, err := groupBy(model.NewGraph(nil), []*model.Entry{a}, "summary")
 	if err == nil {
 		t.Fatalf("expected error for unknown field 'summary'")
 	}
@@ -113,7 +113,7 @@ func TestGroupByUnknownField(t *testing.T) {
 }
 
 func TestGroupByEmptyInput(t *testing.T) {
-	groups, err := groupBy(nil, "kind")
+	groups, err := groupBy(model.NewGraph(nil), nil, "kind")
 	if err != nil {
 		t.Fatalf("groupBy: %v", err)
 	}

@@ -34,6 +34,24 @@ The `sdd` binary lives at `./bin/sdd` (gitignored — rebuild locally with `devb
 - `devbox run gen-installer` — regenerate the curl installer (`install.sh`) from `.config/binstaller.yml`. Run this whenever `.goreleaser.yaml` changes its platform or asset surface, then commit the updated `install.sh`. Install binstaller separately (`go install github.com/binary-install/binstaller/cmd/binst@latest`) — it isn't in devbox's nixpkgs.
 - `node website/scripts/annotations.mjs list` prints the review comments the user left on docs pages in the docs dev server. After addressing one, mark it with `node website/scripts/annotations.mjs resolve <id>`. See "Reviewing pages with annotations" in [website/README.md](website/README.md).
 
+## Terminal UX
+
+Design the interaction before coding. What should the user notice first? What will the next key change, how can they undo it, and when does anything get written? Give each screen a purpose and a next action in the user's words. Explain the effect of confirming. Put storage details in inspection. Make focus, selection and existing state distinct even without color. Keep rows, counts and key hints in place across toggles. When space runs out, preserve the information that distinguishes choices. Reuse the runner and controls in `internal/cliout/tui` and the concept colors in `internal/styles`. Borrow useful patterns from existing commands and question their defaults.
+
+**Drive the rebuilt binary and look at the rendered screens before handing a TUI back.** Use representative data in a disposable project for writes. Take the common path and a difficult one, including long similar names, partial selection, back, cancel and confirmation where relevant.
+
+- Use [Termscope](https://github.com/mwunsch/termscope) to replay keys. Wait for the first prompt, capture before and after each meaningful action, and compare the frames. Use `--format spans` for text, color and weight. Try a normal terminal, a narrow one and `NO_COLOR`. In `termscope session`, shrink and expand the same running screen via `resize`. Check for stale rows, lost selections and duplicate headings. Verify that quitting restores the shell.
+- Inspect the styled screens visually. Render Termscope's `--format html` with a monospace font, a terminal background and the `--vt-palette-*` colors defined. Check the style runs against the image. Termscope 0.1.1 SVG drops colors and bold text.
+- Check what draws the eye, whether the next action is obvious, and what moves or disappears. Fix what you find, replay the sequence and test the behavior that mattered. A passing width assertion can still leave two choices looking identical.
+
+For example, from a disposable copy with the worktree binary on PATH, this toggles a group and quits without applying changes.
+
+```sh
+termscope exec --cols 80 --rows 24 --format spans \
+  --wait-for-text "One matching actor" --snapshot \
+  --press SPC --wait-idle 150 --snapshot --press q -- sdd actors resolve
+```
+
 ## Architecture
 
 - **Library first**: Domain logic lives in `internal/`. `internal/cliapp` exposes the runnable command tree with supplied input, output and error streams. `cmd/sdd/` supplies process arguments, streams, signals and exit handling. Keep business logic out of CLI actions.
@@ -140,6 +158,7 @@ Skills are **source-of-truth as agent-neutral templates in `internal/bundledskil
 
 ## Git rules
 
+- **Keep baseline checks out of PR descriptions.** Omit lint, vet, tests and other routine CI checks, including their results. Include a verification section only for work beyond CI, such as a terminal walkthrough or a migration on a disposable graph.
 - **Use Conventional Commits for every new non-merge commit not created by SDD tooling.** Use a lowercase type, an optional scope in parentheses, a colon and an imperative subject, for example `feat: add search synchronization` or `fix(search): verify returned candidates`. Types in use: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `build`. Reserve the `sdd` prefix exclusively for commits created by SDD tooling; never use it for manual or agent-authored commits. Keep the body short: when the why lives in the SDD graph, reference the entry by its full ID instead of repeating the reasoning. Merge commits may retain Git's generated merge message.
 - **Never commit compiled binaries.** `bin/sdd` is in `.gitignore` and must stay there. Rebuild locally.
 - **Stage and commit by explicit path.** Never `git add -A` or `git add .`. For non-merge manual commits, use `git commit -- path/to/file …` so unrelated staged changes from concurrent sessions or WIP markers are excluded.

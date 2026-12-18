@@ -388,11 +388,6 @@ func searchCmd() *cli.Command {
 			allRepos := cmd.Bool("all-repos")
 			crossRepo := allRepos || len(repoSelection) > 0
 
-			g, err := loadGraph(cmd)
-			if err != nil {
-				return err
-			}
-
 			graphDir, err := resolveGraphDir(cmd)
 			if err != nil {
 				return err
@@ -514,13 +509,15 @@ func searchCmd() *cli.Command {
 					}
 				}
 				opts := finders.SearchFinderOptions{
-					Graph:      g,
 					GraphDir:   graphDir,
 					Embedder:   emb,
 					IndexStore: idxStore,
 					Repos:      reg,
 				}
 				if !crossRepo {
+					if opts.Graph, err = loadGraph(cmd); err != nil {
+						return nil, err
+					}
 					return finders.NewSearchFinder(opts).Search(ctx, sq)
 				}
 				// Side effects first (closure refresh + member index fill, the
@@ -538,6 +535,9 @@ func searchCmd() *cli.Command {
 					refresh.OnPhase = fill.OnPhase
 				}
 				if err := h.PrepareCrossRepoSearch(ctx, sq, emb, refresh, fill); err != nil {
+					return nil, err
+				}
+				if opts.Graph, err = reader.CurrentGraph(graphDir); err != nil {
 					return nil, err
 				}
 				if opts.Closure, err = reader.DependencyClosure(ctx, query.DependencyClosureQuery{}); err != nil {

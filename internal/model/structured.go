@@ -29,20 +29,11 @@ func ParseStatusLabel(s types.StatusKind) (StatusKind, bool) {
 	return "", false
 }
 
-// FilterByParticipants keeps entries listing at least one of names. Matching
-// is exact against the stored canonicals (d-cpt-979).
-func FilterByParticipants(entries []*Entry, names []string) []*Entry {
-	want := make(map[string]struct{}, len(names))
-	for _, n := range names {
-		want[n] = struct{}{}
-	}
+func (g *Graph) FilterByParticipants(entries []*Entry, names []string) []*Entry {
 	var out []*Entry
 	for _, e := range entries {
-		for _, p := range e.Participants {
-			if _, ok := want[p]; ok {
-				out = append(out, e)
-				break
-			}
+		if g.matchesParticipant(e, names) {
+			out = append(out, e)
 		}
 	}
 	return out
@@ -85,7 +76,7 @@ func (g *Graph) StructuredEntry(e *Entry, repo RepoID, summaryOnly bool) types.G
 		Layer:        types.Layer(e.LayerLabel()),
 		Status:       types.Status{Kind: status.Kind.Label()},
 		Created:      e.Time,
-		Participants: append([]string(nil), e.Participants...),
+		Participants: g.ActorNames(e, e.Participants),
 		Confidence:   types.Confidence(e.Confidence),
 		Intent:       types.Intent(e.Intent),
 		Summary:      e.Summary,
@@ -95,7 +86,7 @@ func (g *Graph) StructuredEntry(e *Entry, repo RepoID, summaryOnly bool) types.G
 		Canonical:    e.Canonical,
 		Aliases:      append([]string(nil), e.Aliases...),
 		Class:        types.ProcedureClass(e.Class),
-		Actor:        e.Actor,
+		Actor:        g.RoleName(e),
 	}
 	if e.Index != nil {
 		out.Index = &types.FactIndex{Title: e.Index.Title, Topic: e.Index.Topic.Structured()}

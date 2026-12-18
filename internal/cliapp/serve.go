@@ -387,30 +387,7 @@ func buildLocalApplication(ctx context.Context, cmd *cli.Command, graphDir, sddD
 	}
 	access := &localRuntimeAccess{
 		project: project, participant: participant, runtime: runtime,
-		dependencies: &cachedDependencies{registry: registry, closure: finders.New(finders.Options{Config: cfg, Repos: registry}), build: func(cache repos.Cache, dependencyCfg *model.PerRepoConfig) (*sdd.ProjectRuntime, error) {
-			// The cache as a project of its own: its committed config supplies
-			// the graph layout, the language, and the dependencies its horizon
-			// is composed from.
-			graphDir, err := cache.GraphDir()
-			if err != nil {
-				return nil, err
-			}
-			memberGraph, err := localadapter.NewFilesystemGraphStore(localadapter.FilesystemGraphStoreOptions{Project: sdd.ProjectID(cache.RepoID), GraphDir: graphDir})
-			if err != nil {
-				return nil, err
-			}
-			// Connected stores are keyed by the connected repo's ID (the existing
-			// connected-repository storage contract) and exclude embedded entries,
-			// so binary-shipped base facts embed once per machine in the base
-			// store, not once per connected repo.
-			memberIndex := localadapter.NewPersistentSearchIndexStore(sdd.ProjectID(cache.RepoID), cacheRoot, index.RepoKey(cache.RepoID, cache.Dir))
-			return sdd.NewProjectRuntime(sdd.ProjectRuntimeOptions{
-				Project: sdd.ProjectRef{ID: sdd.ProjectID(cache.RepoID), DisplayName: string(cache.RepoID)}, Graph: memberGraph,
-				Language: dependencyCfg.Language, Dependencies: dependencyCfg.Dependencies,
-				Embedder: memberEmbedder, SearchIndex: optionalSearchIndex(memberEmbedder, memberIndex), LLM: runner,
-				ExcludeEmbeddedFromIndex: true,
-			})
-		}},
+		dependencies: localDependencies(registry, cfg, runner, memberEmbedder),
 	}
 	application, err := sdd.NewApplication(sdd.ApplicationOptions{Access: access, Sessions: sessions, StagedBlobs: blobs})
 	if err != nil {
@@ -421,6 +398,33 @@ func buildLocalApplication(ctx context.Context, cmd *cli.Command, graphDir, sddD
 		return nil, "", sdd.RequestIdentity{}, err
 	}
 	return application, project, identity, nil
+}
+
+func localDependencies(registry *repos.Registry, cfg *model.PerRepoConfig, runner pkgllm.Runner, memberEmbedder embed.Embedder) *cachedDependencies {
+	return &cachedDependencies{registry: registry, closure: finders.New(finders.Options{Config: cfg, Repos: registry}), build: func(cache repos.Cache, dependencyCfg *model.PerRepoConfig) (*sdd.ProjectRuntime, error) {
+		// The cache as a project of its own: its committed config supplies
+		// the graph layout, the language, and the dependencies its horizon
+		// is composed from.
+		graphDir, err := cache.GraphDir()
+		if err != nil {
+			return nil, err
+		}
+		memberGraph, err := localadapter.NewFilesystemGraphStore(localadapter.FilesystemGraphStoreOptions{Project: sdd.ProjectID(cache.RepoID), GraphDir: graphDir})
+		if err != nil {
+			return nil, err
+		}
+		// Connected stores are keyed by the connected repo's ID (the existing
+		// connected-repository storage contract) and exclude embedded entries,
+		// so binary-shipped base facts embed once per machine in the base
+		// store, not once per connected repo.
+		memberIndex := localadapter.NewPersistentSearchIndexStore(sdd.ProjectID(cache.RepoID), registry.CacheRoot(), index.RepoKey(cache.RepoID, cache.Dir))
+		return sdd.NewProjectRuntime(sdd.ProjectRuntimeOptions{
+			Project: sdd.ProjectRef{ID: sdd.ProjectID(cache.RepoID), DisplayName: string(cache.RepoID)}, Graph: memberGraph,
+			Language: dependencyCfg.Language, Dependencies: dependencyCfg.Dependencies,
+			Embedder: memberEmbedder, SearchIndex: optionalSearchIndex(memberEmbedder, memberIndex), LLM: runner,
+			ExcludeEmbeddedFromIndex: true,
+		})
+	}}
 }
 
 // collectSessions runs one reclamation pass at startup. This is the trigger
